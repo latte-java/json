@@ -31,8 +31,12 @@ public final class JSONParser {
   private static final int NUMBER_DECIMAL = 2;
   private static final int NUMBER_LONG = 0;
   private static final ThreadLocal<byte[]> SCRATCH = ThreadLocal.withInitial(() -> new byte[512]);
+  private final DuplicateKeyPolicy duplicateKeyPolicy;
   private int len;
+  private final int maxArrayElements;
   private final int maxNestingDepth;
+  private final int maxNumberLength;
+  private final int maxObjectMembers;
   private int numberEnd;
   private long numberLong;
   private int numberStart;
@@ -40,15 +44,20 @@ public final class JSONParser {
   private byte[] src;
 
   public JSONParser() {
-    this(64);
+    this(JSONParserConfig.DEFAULT);
   }
 
   public JSONParser(int maxNestingDepth) {
-    if (maxNestingDepth <= 0) {
-      throw new IllegalArgumentException(
-          "maxNestingDepth must be > 0 but found [" + maxNestingDepth + "]");
-    }
-    this.maxNestingDepth = maxNestingDepth;
+    this(JSONParserConfig.builder().maxNestingDepth(maxNestingDepth).build());
+  }
+
+  public JSONParser(JSONParserConfig config) {
+    Objects.requireNonNull(config, "config");
+    this.maxNestingDepth = config.maxNestingDepth();
+    this.maxNumberLength = config.maxNumberLength();
+    this.maxObjectMembers = config.maxObjectMembers();
+    this.maxArrayElements = config.maxArrayElements();
+    this.duplicateKeyPolicy = config.duplicateKeyPolicy();
   }
 
   private static boolean isWhitespace(byte c) {
@@ -272,7 +281,12 @@ public final class JSONParser {
       pos++;
       return;
     }
+    int elementCount = 0;
     while (true) {
+      elementCount++;
+      if (elementCount > maxArrayElements) {
+        throw error("Array exceeds maxArrayElements [" + maxArrayElements + "]");
+      }
       parseArrayValue(target, depth);
       skipWhitespace();
       if (pos >= len) throw error("Unterminated array");
@@ -385,6 +399,9 @@ public final class JSONParser {
           value = value * 10 + (src[pos] - '0');
         }
         pos++; digitCount++;
+        if (digitCount > maxNumberLength) {
+          throw error("Number digit-run exceeds maxNumberLength [" + maxNumberLength + "]");
+        }
       }
     } else {
       throw error("Invalid number");
@@ -395,6 +412,9 @@ public final class JSONParser {
       int fracStart = pos;
       while (pos < len && src[pos] >= '0' && src[pos] <= '9') {
         pos++; digitCount++;
+        if (digitCount > maxNumberLength) {
+          throw error("Number digit-run exceeds maxNumberLength [" + maxNumberLength + "]");
+        }
       }
       if (pos == fracStart) throw error("Number has [.] with no fractional digits");
     }
@@ -405,6 +425,9 @@ public final class JSONParser {
       int expStart = pos;
       while (pos < len && src[pos] >= '0' && src[pos] <= '9') {
         pos++; digitCount++;
+        if (digitCount > maxNumberLength) {
+          throw error("Number digit-run exceeds maxNumberLength [" + maxNumberLength + "]");
+        }
       }
       if (pos == expStart) throw error("Number has exponent marker with no exponent digits");
     }
@@ -456,6 +479,10 @@ public final class JSONParser {
       return;
     }
     boolean dispatchUnknown = target.dispatchUnknown();
+    long knownSeenMask = 0L;
+    Set<Integer> knownSeenOverflow = null;
+    Set<String> unknownSeen = null;
+    int memberCount = 0;
     while (true) {
       skipWhitespace();
       if (pos >= len || src[pos] != '"') {
@@ -501,12 +528,50 @@ public final class JSONParser {
         skipWhitespace();
         skipValue(depth);
       } else if (field >= 0) {
-        parseValueTyped(target, field, depth);
+        boolean seen;
+        if (field < 64) {
+          long bit = 1L << field;
+          seen = (knownSeenMask & bit) != 0;
+          knownSeenMask |= bit;
+        } else {
+          if (knownSeenOverflow == null) knownSeenOverflow = new HashSet<>();
+          seen = !knownSeenOverflow.add(field);
+        }
+        if (seen) {
+          switch (duplicateKeyPolicy) {
+            case REJECT -> throw error("Duplicate JSON key ["
+                + (key != null ? key : stringFrom(keyStart, keyEnd)) + "]");
+            case KEEP_FIRST -> { skipWhitespace(); skipValue(depth); }
+            case KEEP_LAST -> parseValueTyped(target, field, depth);
+          }
+        } else {
+          memberCount++;
+          if (memberCount > maxObjectMembers) {
+            throw error("Object exceeds maxObjectMembers [" + maxObjectMembers + "]");
+          }
+          parseValueTyped(target, field, depth);
+        }
       } else if (dispatchUnknown) {
         if (key == null) {
           key = stringFrom(keyStart, keyEnd);
         }
-        parseValueLegacy(target, key, depth);
+        if (unknownSeen == null) {
+          unknownSeen = new HashSet<>();
+        }
+        boolean seen = !unknownSeen.add(key);
+        if (seen) {
+          switch (duplicateKeyPolicy) {
+            case REJECT -> throw error("Duplicate JSON key [" + key + "]");
+            case KEEP_FIRST -> { skipWhitespace(); skipValue(depth); }
+            case KEEP_LAST -> parseValueLegacy(target, key, depth);
+          }
+        } else {
+          memberCount++;
+          if (memberCount > maxObjectMembers) {
+            throw error("Object exceeds maxObjectMembers [" + maxObjectMembers + "]");
+          }
+          parseValueLegacy(target, key, depth);
+        }
       } else {
         skipWhitespace();
         skipValue(depth);

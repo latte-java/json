@@ -193,9 +193,39 @@ public abstract class AbstractValidator {
       return false;
     }
     if (policy.ignore() && (!policy.name().isEmpty() || !policy.format().isEmpty()
-        || policy.readOnly() || policy.writeOnly() || policy.instant() != InstantFormat.ISO || policy.asString())) {
+        || policy.readOnly() || policy.writeOnly() || policy.instant() != InstantFormat.ISO || policy.asString()
+        || policy.omitEmpty() || policy.singleValueAsArray())) {
       error(at, "@JSONField member [" + name + "] combines ignore with another attribute, which has no effect");
       return false;
+    }
+    if (policy.omitEmpty() && !mt.isCollection()) {
+      error(at, "@JSONField(omitEmpty) on member [" + name + "] requires a List, Set, or Map type, not ["
+          + mt.name() + "]");
+      return false;
+    }
+    if (policy.omitEmpty() && policy.writeOnly()) {
+      error(at, "@JSONField member [" + name + "] combines omitEmpty with writeOnly; omitEmpty affects only "
+          + "serialization, which a writeOnly member never undergoes");
+      return false;
+    }
+    if (policy.singleValueAsArray()) {
+      if (!mt.isList() && !mt.isSet()) {
+        error(at, "@JSONField(singleValueAsArray) on member [" + name + "] requires a List or Set type, not ["
+            + mt.name() + "]");
+        return false;
+      }
+      if (policy.readOnly()) {
+        error(at, "@JSONField member [" + name + "] combines singleValueAsArray with readOnly; "
+            + "singleValueAsArray affects only deserialization, which a readOnly member never undergoes");
+        return false;
+      }
+      TypeView element = mt.element();
+      if (element == null || !(element.isString() || element.isStringConvertible() || element.isEnum())) {
+        error(at, "@JSONField(singleValueAsArray) on member [" + name + "] requires a String, enum, or "
+            + "asString-convertible element type; the scalar form is read from a JSON string, so ["
+            + (element == null ? "?" : element.name()) + "] elements have no scalar reading");
+        return false;
+      }
     }
     if (policy.asString() && (!policy.format().isEmpty() || policy.instant() != InstantFormat.ISO)) {
       error(at, "@JSONField member [" + name + "] sets asString with format or instant; those apply to java.time "
@@ -260,9 +290,10 @@ public abstract class AbstractValidator {
       return false;
     }
     boolean ok = true;
-    if (direction.deserialized() && !mt.hasStringConstructor()) {
+    if (direction.deserialized() && !mt.hasStringConstructor() && !mt.hasStringFactory()) {
       error(at, "@JSONField(asString) on member [" + name + "] requires type [" + mt.name()
-          + "] to declare a public constructor taking a single String");
+          + "] to declare either a public constructor taking a single String, or a public static [of(String)]"
+          + " returning that type");
       ok = false;
     }
     if (direction.serialized() && !mt.hasDeclaredToString()) {

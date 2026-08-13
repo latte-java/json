@@ -33,11 +33,21 @@ public final class ${view.companionName()} implements JSONPolymorphicObserver<${
   }
 
   public static ${view.simpleName()} fromJSON(String json) {
-    return new JSONParser().parsePolymorphic(json, new ${view.companionName()}());
+    return fromJSON(json, new JSONParser());
   }
 
   public static ${view.simpleName()} fromJSON(byte[] json) {
-    return new JSONParser().parsePolymorphic(json, new ${view.companionName()}());
+    return fromJSON(json, new JSONParser());
+  }
+
+  /** Deserializes using a caller-supplied {@link JSONParser}, e.g. one configured with non-default caps. */
+  public static ${view.simpleName()} fromJSON(String json, JSONParser parser) {
+    return parser.parsePolymorphic(json, new ${view.companionName()}());
+  }
+
+  /** Deserializes using a caller-supplied {@link JSONParser}, e.g. one configured with non-default caps. */
+  public static ${view.simpleName()} fromJSON(byte[] json, JSONParser parser) {
+    return parser.parsePolymorphic(json, new ${view.companionName()}());
   }
 
   public static String toJSON(${view.simpleName()} value) {

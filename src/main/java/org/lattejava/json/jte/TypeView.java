@@ -107,6 +107,31 @@ public final class TypeView {
             && c.getParameters().getFirst().asType().toString().equals("java.lang.String"));
   }
 
+  /**
+   * Whether this type declares {@code public static T of(String)} — the alternative deserialize half of the
+   * string-convertible contract, for a type that cannot offer a constructor at all. An interface with an interning
+   * factory is the motivating case: {@code Algorithm.of("RS256")} returns a shared constant, and {@code Algorithm}
+   * being an interface means {@link #hasStringConstructor()} can never hold for it.
+   *
+   * <p>The name {@code of} is fixed rather than configurable because the two templates that emit this call
+   * ({@code planLeaf}, {@code planKeyReader}) receive only a type, not the member carrying the
+   * {@code @JSONField(asString)} opt-in, so a per-member factory name has nowhere to travel. Fixing the name is not
+   * auto-detection: like the constructor half, it is only ever reached for a member that explicitly opted in.
+   */
+  public boolean hasStringFactory() {
+    if (type.getKind() != TypeKind.DECLARED) {
+      return false;
+    }
+    Element element = ((javax.lang.model.type.DeclaredType) type).asElement();
+    return javax.lang.model.util.ElementFilter.methodsIn(element.getEnclosedElements()).stream()
+        .anyMatch(m -> m.getSimpleName().contentEquals("of")
+            && m.getModifiers().contains(javax.lang.model.element.Modifier.PUBLIC)
+            && m.getModifiers().contains(javax.lang.model.element.Modifier.STATIC)
+            && m.getParameters().size() == 1
+            && m.getParameters().getFirst().asType().toString().equals("java.lang.String")
+            && m.getReturnType().toString().equals(name()));
+  }
+
   public boolean isBool() {
     String n = name();
     return n.equals("boolean") || n.equals("java.lang.Boolean");
@@ -225,7 +250,7 @@ public final class TypeView {
     if (isPrimitive() || isCollection() || isObject() || isNumeric() || isBool() || isStringForm() || hasCompanion()) {
       return false;
     }
-    return hasStringConstructor() || hasDeclaredToString();
+    return hasStringConstructor() || hasStringFactory() || hasDeclaredToString();
   }
 
   public TypeView key() {

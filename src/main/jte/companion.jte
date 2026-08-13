@@ -87,9 +87,9 @@ public final class ${view.companionName()} implements JSONObserver<${view.simple
 @elseif(c.isEpochInstant())
     w.integer("${c.wireKey()}", value.${c.read()} == null ? null : value.${c.read()}.${c.epochMethod()}());
 @elseif(c.type().isList() || c.type().isSet() || (c.type().isMap() && !c.type().isDynamicMap()))
-    if (value.${c.read()} == null) { w.nullValue("${c.wireKey()}"); } else { w.key("${c.wireKey()}"); JSONPlan.writeInto(w, ${c.name()}$plan, value.${c.read()}); }
+    if (value.${c.read()} == null) { w.nullValue("${c.wireKey()}"); }@if(c.isOmitEmpty()) else if (!value.${c.read()}.isEmpty()) { w.key("${c.wireKey()}"); JSONPlan.writeInto(w, ${c.name()}$plan, value.${c.read()}); }@else else { w.key("${c.wireKey()}"); JSONPlan.writeInto(w, ${c.name()}$plan, value.${c.read()}); }@endif
 @elseif(c.type().isDynamicMap())
-    if (value.${c.read()} == null) { w.nullValue("${c.wireKey()}"); } else { w.key("${c.wireKey()}"); ${c.name()}Write(w, value.${c.read()}); }
+    if (value.${c.read()} == null) { w.nullValue("${c.wireKey()}"); }@if(c.isOmitEmpty()) else if (!value.${c.read()}.isEmpty()) { w.key("${c.wireKey()}"); ${c.name()}Write(w, value.${c.read()}); }@else else { w.key("${c.wireKey()}"); ${c.name()}Write(w, value.${c.read()}); }@endif
 @elseif(c.type().hasCompanion())
     if (value.${c.read()} == null) { w.nullValue("${c.wireKey()}"); } else { w.key("${c.wireKey()}"); ${c.type().nestedCompanion()}.write(w, value.${c.read()}); }
 @else
@@ -107,13 +107,23 @@ public final class ${view.companionName()} implements JSONObserver<${view.simple
   }
 
   public static ${view.simpleName()} fromJSON(String json) {
-    var observer = new ${view.companionName()}();
-    return new JSONParser().parse(json, observer);
+    return fromJSON(json, new JSONParser());
   }
 
   public static ${view.simpleName()} fromJSON(byte[] json) {
+    return fromJSON(json, new JSONParser());
+  }
+
+  /** Deserializes using a caller-supplied {@link JSONParser}, e.g. one configured with non-default caps. */
+  public static ${view.simpleName()} fromJSON(String json, JSONParser parser) {
     var observer = new ${view.companionName()}();
-    return new JSONParser().parse(json, observer);
+    return parser.parse(json, observer);
+  }
+
+  /** Deserializes using a caller-supplied {@link JSONParser}, e.g. one configured with non-default caps. */
+  public static ${view.simpleName()} fromJSON(byte[] json, JSONParser parser) {
+    var observer = new ${view.companionName()}();
+    return parser.parse(json, observer);
   }
 
 @for(Component c : view.collectionComponents())

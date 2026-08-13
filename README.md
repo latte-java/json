@@ -15,8 +15,8 @@ Add the dependency in `project.latte`:
 
 ```groovy
 dependencies {
-  group(name: "compile") {
-    dependency(id: "org.lattejava:json:0.4.0")
+  group(name: "compile-processors") {
+    dependency(id: "org.lattejava:json:0.5.0")
   }
 }
 ```
