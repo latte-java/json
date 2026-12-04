@@ -32,8 +32,10 @@ import module java.compiler;
 @SupportedAnnotationTypes("org.lattejava.json.JSON")
 @SupportedSourceVersion(SourceVersion.RELEASE_25)
 public final class JSONProcessor extends AbstractProcessor {
-  /** Re-exports {@link HelperEmitter#HELPERS} through this exported class so the test module can read the list. */
-  public static final List<String> HELPERS = HelperEmitter.HELPERS;
+  /** Re-exports {@link HelperEmitter#INTERNAL_HELPERS} through this exported class so the test module can read it. */
+  public static final List<String> INTERNAL_HELPERS = HelperEmitter.INTERNAL_HELPERS;
+  /** Re-exports {@link HelperEmitter#PUBLIC_HELPERS} through this exported class so the test module can read it. */
+  public static final List<String> PUBLIC_HELPERS = HelperEmitter.PUBLIC_HELPERS;
   private ClassValidator classValidator;
   private CompanionWriter companionWriter;
   private HelperEmitter helperEmitter;

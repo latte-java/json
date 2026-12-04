@@ -30,6 +30,8 @@ import ${view.internalPackage()}.Numbers;
 import ${view.internalPackage()}.SkipArrayObserver;
 import ${view.internalPackage()}.SkipObserver;
 @endif
+
+import ${view.publicPackage()}.JSONParserConfig;
 @for(String imp : view.enumImports())
 import ${imp};
 @endfor
@@ -56,21 +58,33 @@ public final class ${view.companionName()} implements JSONObserver<${view.simple
 
   public static String toJSON(${view.simpleName()} value) {
     JSONWriter w = JSONWriter.acquire(${view.omitNulls()});
-    write(w, value);
-    return w.finishString();
+    try {
+      write(w, value);
+      return w.finishString();
+    } finally {
+      w.release();
+    }
   }
 
   public static byte[] toJSONBytes(${view.simpleName()} value) {
     JSONWriter w = JSONWriter.acquire(${view.omitNulls()});
-    write(w, value);
-    return w.finishBytes();
+    try {
+      write(w, value);
+      return w.finishBytes();
+    } finally {
+      w.release();
+    }
   }
 
   /** Same JSON as {@link #toJSON}, indented two spaces per level with one member or element per line. */
   public static String toPrettyString(${view.simpleName()} value) {
     JSONWriter w = JSONWriter.acquire(${view.omitNulls()}, true);
-    write(w, value);
-    return w.finishString();
+    try {
+      write(w, value);
+      return w.finishString();
+    } finally {
+      w.release();
+    }
   }
 
   /** Writes {@code value} as a JSON object into {@code w}. Parent companions call this to share one buffer. */
@@ -87,9 +101,9 @@ public final class ${view.companionName()} implements JSONObserver<${view.simple
 @elseif(c.isEpochInstant())
     w.integer("${c.wireKey()}", value.${c.read()} == null ? null : value.${c.read()}.${c.epochMethod()}());
 @elseif(c.type().isList() || c.type().isSet() || (c.type().isMap() && !c.type().isDynamicMap()))
-    if (value.${c.read()} == null) { w.nullValue("${c.wireKey()}"); } else { w.key("${c.wireKey()}"); JSONPlan.writeInto(w, ${c.name()}$plan, value.${c.read()}); }
+    if (value.${c.read()} == null) { w.nullValue("${c.wireKey()}"); } else@if(c.isOmitEmpty()) if (!value.${c.read()}.isEmpty())@endif { w.key("${c.wireKey()}"); JSONPlan.writeInto(w, ${c.name()}$plan, value.${c.read()}); }
 @elseif(c.type().isDynamicMap())
-    if (value.${c.read()} == null) { w.nullValue("${c.wireKey()}"); } else { w.key("${c.wireKey()}"); ${c.name()}Write(w, value.${c.read()}); }
+    if (value.${c.read()} == null) { w.nullValue("${c.wireKey()}"); } else@if(c.isOmitEmpty()) if (!value.${c.read()}.isEmpty())@endif { w.key("${c.wireKey()}"); ${c.name()}Write(w, value.${c.read()}); }
 @elseif(c.type().hasCompanion())
     if (value.${c.read()} == null) { w.nullValue("${c.wireKey()}"); } else { w.key("${c.wireKey()}"); ${c.type().nestedCompanion()}.write(w, value.${c.read()}); }
 @else
@@ -107,13 +121,23 @@ public final class ${view.companionName()} implements JSONObserver<${view.simple
   }
 
   public static ${view.simpleName()} fromJSON(String json) {
-    var observer = new ${view.companionName()}();
-    return new JSONParser().parse(json, observer);
+    return fromJSON(json, JSONParserConfig.DEFAULT);
   }
 
   public static ${view.simpleName()} fromJSON(byte[] json) {
+    return fromJSON(json, JSONParserConfig.DEFAULT);
+  }
+
+  /** Deserializes under {@code config}. A config may be shared; the parser it builds is created per call. */
+  public static ${view.simpleName()} fromJSON(String json, JSONParserConfig config) {
     var observer = new ${view.companionName()}();
-    return new JSONParser().parse(json, observer);
+    return new JSONParser(config).parse(json, observer);
+  }
+
+  /** Deserializes under {@code config}. A config may be shared; the parser it builds is created per call. */
+  public static ${view.simpleName()} fromJSON(byte[] json, JSONParserConfig config) {
+    var observer = new ${view.companionName()}();
+    return new JSONParser(config).parse(json, observer);
   }
 
 @for(Component c : view.collectionComponents())

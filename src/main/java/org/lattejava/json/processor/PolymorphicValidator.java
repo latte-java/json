@@ -71,7 +71,7 @@ public final class PolymorphicValidator extends AbstractValidator {
         for (RecordComponentElement c : sub.getRecordComponents()) {
           ok &= !collides(iface, property, c.getSimpleName().toString(), Component.wireKey(c, subNaming), sub);
         }
-      } else if (members.isBean(sub)) {
+      } else if (members.isBean(sub) || !members.jsonBuilders(sub).isEmpty()) {
         for (ClassMemberDiscovery.BeanProperty bp : members.discoverProperties(sub)) {
           JSONField pf = bp.config() == null ? null : bp.config().getAnnotation(JSONField.class);
           String wireKey = pf != null && !pf.name().isEmpty() ? pf.name()

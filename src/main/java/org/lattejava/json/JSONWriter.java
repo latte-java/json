@@ -373,6 +373,18 @@ public final class JSONWriter {
     return previous;
   }
 
+  /**
+   * Returns this writer to its thread's cache, discarding what it holds. {@link #finishBytes()} and
+   * {@link #finishString()} do this themselves; call it when a write fails before reaching them, or the thread's
+   * cached writer stays marked in use and every later {@link #acquire(boolean)} on that thread allocates a new one.
+   */
+  public void release() {
+    inUse = false;
+    if (buf.length > RETAIN_LIMIT) {
+      buf = new byte[INITIAL_CAPACITY];
+    }
+  }
+
   public JSONWriter string(String key, String value) {
     if (value == null) {
       return nullValue(key);
@@ -455,13 +467,6 @@ public final class JSONWriter {
     depth++;
   }
 
-  private void release() {
-    inUse = false;
-    if (buf.length > RETAIN_LIMIT) {
-      buf = new byte[INITIAL_CAPACITY];
-    }
-  }
-
   private void valueStart() {
     if (pendingValue) {
       pendingValue = false;
@@ -514,9 +519,7 @@ public final class JSONWriter {
    */
   private void writeDouble(double value) {
     if (!Double.isFinite(value)) {
-      // Same rejection (and exception) BigDecimal.valueOf has always thrown for NaN/Infinity.
-      writeAscii(BigDecimal.valueOf(value).toPlainString());
-      return;
+      throw new JSONProcessingException("Cannot serialize non-finite number [" + value + "]");
     }
     if (value == 0.0) {
       // BigDecimal has no signed zero: -0.0 has always serialized as [0.0].

@@ -54,6 +54,14 @@ public @interface JSONField {
   String name() default "";
 
   /**
+   * Whether to omit this member from the output entirely when its collection is empty, rather than writing an empty
+   * {@code []} or <code>{}</code>. Valid only on a {@code List}, {@code Set}, or {@code Map} member. A {@code null}
+   * collection is governed by {@link JSON#omitNulls()} as usual; this attribute only adds the empty case, so a member
+   * that is sometimes absent and sometimes empty serializes identically either way.
+   */
+  boolean omitEmpty() default false;
+
+  /**
    * Whether this member is serialized but never populated from JSON — the OpenAPI {@code readOnly} sense, for a
    * server-assigned value a client must not set. The member owns no key on the deserialize side, so an incoming key
    * for it takes the unknown-key path: captured by a {@code @JSONCatchAll} bucket, rejected under
@@ -61,6 +69,15 @@ public @interface JSONField {
    * only mean {@link #ignore()}.
    */
   boolean readOnly() default false;
+
+  /**
+   * Whether a bare JSON string arriving where this member expects an array is accepted as a one-element collection,
+   * instead of failing. Valid only on a {@code List} or {@code Set} member. Deserialize-only: serialization always
+   * writes an array, so a document read as a string is written back as a one-element array rather than round-tripping
+   * to its original shape. A wire form that must be preserved per instance cannot be expressed here — the choice
+   * would depend on runtime state, and this attribute is a compile-time constant.
+   */
+  boolean singleValueAsArray() default false;
 
   /**
    * Whether this member is populated from JSON but never serialized — the OpenAPI {@code writeOnly} sense, for a

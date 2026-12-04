@@ -23,8 +23,8 @@ public class DynamicMapCodegenTest {
     try (var loader = (URLClassLoader) dyn.loader()) {
       Class<?> t = loader.loadClass("demo.Settings");
       Class<?> j = loader.loadClass("demo.internal.SettingsJSON");
-      String json = "{\"id\":\"a\",\"prefs\":{\"s\":\"x\",\"n\":42,\"b\":true,"
-          + "\"obj\":{\"k\":\"v\"},\"arr\":[1,2]}}";
+      String json = """
+          {"id":"a","prefs":{"s":"x","n":42,"b":true,"obj":{"k":"v"},"arr":[1,2]}}""";
       Object o = j.getMethod("fromJSON", String.class).invoke(null, json);
       assertEquals(t.getMethod("id").invoke(o), "a");
       var prefs = (java.util.Map<?, ?>) t.getMethod("prefs").invoke(o);
@@ -45,7 +45,15 @@ public class DynamicMapCodegenTest {
       Class<?> t = loader.loadClass("demo.Settings");
       Class<?> j = loader.loadClass("demo.internal.SettingsJSON");
       Object o = j.getMethod("fromJSON", String.class)
-          .invoke(null, "{\"id\":\"a\",\"prefs\":{\"z\":1,\"y\":2,\"x\":3}}");
+          .invoke(null, """
+              {
+                "id": "a",
+                "prefs": {
+                  "z": 1,
+                  "y": 2,
+                  "x": 3
+                }
+              }""");
       var prefs = (java.util.Map<?, ?>) t.getMethod("prefs").invoke(o);
       assertEquals(new java.util.ArrayList<>(prefs.keySet()), java.util.List.of("z", "y", "x"));
     }
@@ -56,9 +64,11 @@ public class DynamicMapCodegenTest {
     try (var loader = (URLClassLoader) dyn.loader()) {
       Class<?> t = loader.loadClass("demo.Settings");
       Class<?> j = loader.loadClass("demo.internal.SettingsJSON");
-      Object o = j.getMethod("fromJSON", String.class).invoke(null, "{\"id\":\"a\",\"prefs\":{}}");
+      Object o = j.getMethod("fromJSON", String.class).invoke(null, """
+          {"id":"a","prefs":{}}""");
       assertTrue(((java.util.Map<?, ?>) t.getMethod("prefs").invoke(o)).isEmpty());
-      assertEquals(j.getMethod("toJSON", t).invoke(null, o), "{\"id\":\"a\",\"prefs\":{}}");
+      assertEquals(j.getMethod("toJSON", t).invoke(null, o), """
+          {"id":"a","prefs":{}}""");
     }
   }
 
@@ -68,11 +78,13 @@ public class DynamicMapCodegenTest {
       Class<?> t = loader.loadClass("demo.Settings");      // omitNulls defaults to true
       Class<?> j = loader.loadClass("demo.internal.SettingsJSON");
       Object o = j.getMethod("fromJSON", String.class)
-          .invoke(null, "{\"id\":\"a\",\"prefs\":{\"k\":null,\"j\":1}}");
+          .invoke(null, """
+              {"id":"a","prefs":{"k":null,"j":1}}""");
       var prefs = (java.util.Map<?, ?>) t.getMethod("prefs").invoke(o);
       assertTrue(prefs.containsKey("k") && prefs.get("k") == null, "null entry captured on read");
       // serialize drops the null entry under omitNulls=true
-      assertEquals(j.getMethod("toJSON", t).invoke(null, o), "{\"id\":\"a\",\"prefs\":{\"j\":1}}");
+      assertEquals(j.getMethod("toJSON", t).invoke(null, o), """
+          {"id":"a","prefs":{"j":1}}""");
     }
   }
 
@@ -82,7 +94,8 @@ public class DynamicMapCodegenTest {
       Class<?> t = loader.loadClass("demo.Keep");
       Class<?> j = loader.loadClass("demo.internal.KeepJSON");
       // null entry at top level and inside a nested object both survive under omitNulls=false
-      String json = "{\"data\":{\"k\":null,\"obj\":{\"q\":null}}}";
+      String json = """
+          {"data":{"k":null,"obj":{"q":null}}}""";
       Object o = j.getMethod("fromJSON", String.class).invoke(null, json);
       assertEquals(j.getMethod("toJSON", t).invoke(null, o), json);
     }
@@ -93,9 +106,11 @@ public class DynamicMapCodegenTest {
     try (var loader = (URLClassLoader) dyn.loader()) {
       Class<?> t = loader.loadClass("demo.Settings");      // omitNulls=true
       Class<?> j = loader.loadClass("demo.internal.SettingsJSON");
-      Object o = j.getMethod("fromJSON", String.class).invoke(null, "{\"id\":\"a\"}");
+      Object o = j.getMethod("fromJSON", String.class).invoke(null, """
+          {"id":"a"}""");
       assertNull(t.getMethod("prefs").invoke(o), "absent map field is null");
-      assertEquals(j.getMethod("toJSON", t).invoke(null, o), "{\"id\":\"a\"}");
+      assertEquals(j.getMethod("toJSON", t).invoke(null, o), """
+          {"id":"a"}""");
     }
   }
 
@@ -105,7 +120,8 @@ public class DynamicMapCodegenTest {
       Class<?> t = loader.loadClass("demo.Keep");          // omitNulls=false
       Class<?> j = loader.loadClass("demo.internal.KeepJSON");
       Object o = j.getMethod("fromJSON", String.class).invoke(null, "{}");
-      assertEquals(j.getMethod("toJSON", t).invoke(null, o), "{\"data\":null}");
+      assertEquals(j.getMethod("toJSON", t).invoke(null, o), """
+          {"data":null}""");
     }
   }
 
@@ -114,7 +130,8 @@ public class DynamicMapCodegenTest {
     try (var loader = (URLClassLoader) dyn.loader()) {
       Class<?> t = loader.loadClass("demo.Snake");
       Class<?> j = loader.loadClass("demo.internal.SnakeJSON");
-      String json = "{\"user_prefs\":{\"a\":1}}";
+      String json = """
+          {"user_prefs":{"a":1}}""";
       Object o = j.getMethod("fromJSON", String.class).invoke(null, json);
       var prefs = (java.util.Map<?, ?>) t.getMethod("userPrefs").invoke(o);
       assertEquals(prefs.get("a"), 1L);
@@ -128,7 +145,8 @@ public class DynamicMapCodegenTest {
       Class<?> t = loader.loadClass("demo.Mixed");
       Class<?> j = loader.loadClass("demo.internal.MixedJSON");
       // "meta" is the known dynamic-map key (nested); "x" and "y" are unknown -> catch-all (spread)
-      String json = "{\"meta\":{\"a\":1},\"x\":7,\"y\":\"z\"}";
+      String json = """
+          {"meta":{"a":1},"x":7,"y":"z"}""";
       Object o = j.getMethod("fromJSON", String.class).invoke(null, json);
       var meta = (java.util.Map<?, ?>) t.getMethod("meta").invoke(o);
       assertEquals(meta.get("a"), 1L);
@@ -141,15 +159,19 @@ public class DynamicMapCodegenTest {
   }
 
   @Test
-  public void scalarAtDynamicMapKeyIsIgnoredLeniently() throws Exception {
+  public void scalarAtDynamicMapKeyIsRejected() throws Exception {
     try (var loader = (URLClassLoader) dyn.loader()) {
       Class<?> t = loader.loadClass("demo.Settings");
       Class<?> j = loader.loadClass("demo.internal.SettingsJSON");
-      // a scalar (non-object) at the dynamic-map key has no matching object handler;
-      // with no catch-all and lenient (non-strict) defaults it is ignored and the field stays null
-      Object o = j.getMethod("fromJSON", String.class).invoke(null, "{\"id\":\"a\",\"prefs\":5}");
-      assertEquals(t.getMethod("id").invoke(o), "a");
-      assertNull(t.getMethod("prefs").invoke(o), "scalar at dynamic-map key is ignored leniently");
+      // A known key carrying the wrong JSON type is an error even on a lenient type: leniency is about keys the
+      // type does not declare, and dropping the value would bind an invalid document as an absent member.
+      var e = expectThrows(InvocationTargetException.class,
+          () -> j.getMethod("fromJSON", String.class).invoke(null, """
+              {
+                "id": "a",
+                "prefs": 5
+              }"""));
+      assertEquals(e.getCause().getMessage(), "Key [prefs] of type [Settings] cannot be read from a JSON number");
     }
   }
 }

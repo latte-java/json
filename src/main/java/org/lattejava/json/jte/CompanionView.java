@@ -16,6 +16,7 @@ import module java.base;
  */
 public final class CompanionView {
   private final boolean beanConstructed;
+  private final String builderFactory;
   private final String companionName;
   private final String companionPackage;
   private final List<Component> components;
@@ -24,16 +25,18 @@ public final class CompanionView {
   private final List<String> enumImports;
   private final String internalPackage;
   private final boolean omitNulls;
+  private final String publicPackage;
   private final String qualifiedType;
   private final String simpleName;
   private final boolean strict;
 
-  public CompanionView(String companionPackage, String internalPackage, String qualifiedType, String simpleName,
-                       String companionName, boolean omitNulls, boolean strict, List<String> enumImports,
-                       List<Component> components, String discriminatorKey, String discriminatorValue,
-                       boolean beanConstructed) {
+  public CompanionView(String companionPackage, String internalPackage, String publicPackage, String qualifiedType,
+                       String simpleName, String companionName, boolean omitNulls, boolean strict,
+                       List<String> enumImports, List<Component> components, String discriminatorKey,
+                       String discriminatorValue, boolean beanConstructed, String builderFactory) {
     this.companionPackage = companionPackage;
     this.internalPackage = internalPackage;
+    this.publicPackage = publicPackage;
     this.qualifiedType = qualifiedType;
     this.simpleName = simpleName;
     this.companionName = companionName;
@@ -44,11 +47,17 @@ public final class CompanionView {
     this.discriminatorKey = discriminatorKey;
     this.discriminatorValue = discriminatorValue;
     this.beanConstructed = beanConstructed;
+    this.builderFactory = builderFactory;
   }
 
   /** Whether {@code finish()} constructs via a no-arg constructor + setters/fields (a JavaBean) rather than a constructor call. */
   public boolean beanConstructed() {
     return beanConstructed;
+  }
+
+  /** The name of the {@code @JSONBuilder} factory {@code finish()} builds through, or {@code ""} when there is none. */
+  public String builderFactory() {
+    return builderFactory;
   }
 
   /** The Java name of the {@code @JSONCatchAll} component, or {@code ""} when the type has none. */
@@ -105,6 +114,11 @@ public final class CompanionView {
 
   public boolean omitNulls() {
     return omitNulls;
+  }
+
+  /** The consumer's exportable {@code <module>.json} package, which holds {@code JSONParserConfig}. */
+  public String publicPackage() {
+    return publicPackage;
   }
 
   public String qualifiedType() {

@@ -15,8 +15,8 @@ Add the dependency in `project.latte`:
 
 ```groovy
 dependencies {
-  group(name: "compile") {
-    dependency(id: "org.lattejava:json:0.4.0")
+  group(name: "compile-processors") {
+    dependency(id: "org.lattejava:json:0.5.0")
   }
 }
 ```
@@ -44,22 +44,54 @@ byte[] bytes = ClaimsJSON.toJSONBytes(claims);  // UTF-8 bytes
 
 Claims a = ClaimsJSON.fromJSON(json);
 Claims b = ClaimsJSON.fromJSON(bytes);
+
+String pretty = ClaimsJSON.toPrettyString(claims);  // indented two spaces per level
 ```
 
-Records, classes (with a `@JSONConstructor` or bean accessors), and sealed `@JSONTypeInfo` interfaces (polymorphic hierarchies) are all supported.
+Records, classes (with a `@JSONConstructor`, a `@JSONBuilder`, or bean accessors), and sealed `@JSONTypeInfo` interfaces (polymorphic hierarchies) are all supported.
 
 ### Annotations
 
 | Annotation         | Applies to                  | Purpose                                                                                                                             |
 |--------------------|-----------------------------|-------------------------------------------------------------------------------------------------------------------------------------|
 | `@JSON`            | type                        | Marks a type for code generation. Options: `naming` (default `IDENTITY`), `omitNulls` (default `true`), `strict` (default `false`). |
-| `@JSONField`       | member                      | Per-member config: `name`, `ignore`, `format`, `instant`, `readOnly`, `writeOnly`.                                                  |
+| `@JSONField`       | member                      | Per-member config: `name`, `ignore`, `format`, `instant`, `readOnly`, `writeOnly`, `asString`, `omitEmpty`, `singleValueAsArray`.   |
 | `@JSONCatchAll`    | `Map<String, Object>` field | Bucket that collects unknown JSON keys.                                                                                             |
 | `@JSONConstructor` | constructor                 | The constructor to use when deserializing a non-record class.                                                                       |
+| `@JSONBuilder`     | static factory method       | The no-argument factory returning a builder to deserialize an immutable class through.                                              |
 | `@JSONTypeInfo`    | sealed interface            | Declares a polymorphic hierarchy; `property` names the discriminator key.                                                           |
 | `@JSONSubtype`     | subtype                     | The discriminator value for a subtype.                                                                                              |
 
-`naming` converts Java identifiers to wire keys at compile time: `IDENTITY`, `CAMEL_CASE`, `SNAKE_CASE`, `KEBAB_CASE`, or `PASCAL_CASE`. By default (`strict = false`) unknown JSON keys are ignored on deserialization; with `strict = true` they are rejected.
+`naming` converts Java identifiers to wire keys at compile time: `IDENTITY`, `CAMEL_CASE`, `SNAKE_CASE`, `KEBAB_CASE`, or `PASCAL_CASE`. By default (`strict = false`) unknown JSON keys are ignored on deserialization; with `strict = true` they are rejected. That choice covers only keys the type does not declare. A declared key carrying a JSON type its member cannot read, such as a string for an `int`, throws `JSONProcessingException` in every mode, including on a type with a `@JSONCatchAll` bucket.
+
+### Builders
+
+An immutable class with a builder needs no public constructor. Mark the static factory `@JSONBuilder`, and every public fluent single-argument method on the builder becomes a member, read back through the class's same-named accessor.
+
+```java
+@JSON
+public final class Token {
+  @JSONBuilder
+  public static Builder builder() { ... }
+
+  public String id() { ... }
+
+  public Map<String, Object> claims() { ... }
+
+  public static final class Builder {
+    public Token build() { ... }
+
+    @JSONCatchAll
+    public Builder claims(Map<String, Object> claims) { ... }
+
+    public Builder id(String id) { ... }
+  }
+}
+```
+
+`@JSONField`, `@JSONCatchAll` and `@JSONRaw` go on the builder method, as they would on a bean setter. A builder method with no matching accessor is a compile error until it is marked `@JSONField(writeOnly = true)` or `@JSONField(ignore = true)`.
+
+Every member method is called once per parse, with `null` for a key the document omits, so the result reflects the document alone and a value the builder would default is cleared. Exceptions thrown by a builder method or by `build()` reach the caller unchanged, so the class's own validation applies to parsed input.
 
 ### Dynamic JSON values
 
@@ -82,15 +114,50 @@ Serializing dynamic values additionally accepts `Integer`, `Short`, `Byte`, `Flo
 
 Deserialization rejects any top-level value that is not a JSON object. Top-level arrays, strings, numbers, booleans, and `null` all throw `JSONProcessingException`. The library targets JWT and OpenAPI DTOs, which guarantee object envelopes.
 
+### Member options
+
+| Option               | Applies to           | Effect                                                                                              |
+|----------------------|----------------------|-----------------------------------------------------------------------------------------------------|
+| `asString`           | any unsupported type | Carry the member as a JSON string, read through its `public T(String)` constructor or `public static T of(String)` factory and written through `toString()`. Opt-in only — never inferred. |
+| `omitEmpty`          | `List`/`Set`/`Map`   | Omit the member entirely when the collection is empty, rather than writing `[]` or `{}`.            |
+| `singleValueAsArray` | `List`/`Set`         | Accept a bare JSON string where an array is expected, reading it as a one-element collection. Deserialize-only — serialization always writes an array. |
+
 ### Parse-time defense
 
-The parser bounds nesting depth — counted across objects and arrays together — to guard against stack exhaustion from hostile input:
+Parse caps are carried by `JSONParserConfig`, which is immutable and safe to share:
 
-| Parameter         | Default | Description                   |
-|-------------------|---------|-------------------------------|
-| `maxNestingDepth` | 64      | Combined object + array depth |
+```java
+JSONParserConfig config = JSONParserConfig.builder()
+                                          .maxNestingDepth(16)
+                                          .duplicateKeyPolicy(DuplicateKeyPolicy.REJECT)
+                                          .build();
 
-A non-positive value is rejected. Generated companions use the default; construct a `JSONParser(int maxNestingDepth)` directly to override it.
+Claims claims = ClaimsJSON.fromJSON(json, config);
+```
+
+| Parameter            | Default     | Description                                                              |
+|----------------------|-------------|--------------------------------------------------------------------------|
+| `maxNestingDepth`    | 64          | Combined object + array depth; the top-level object is level one         |
+| `maxNumberLength`    | 1000        | Digit-run length of one number (integer + fraction + exponent), and the largest exponent value |
+| `maxObjectMembers`   | 1000        | Members in one object; every member counts, including repeats            |
+| `maxArrayElements`   | 10000       | Elements in one array                                                    |
+| `duplicateKeyPolicy` | `KEEP_LAST` | `KEEP_FIRST` / `KEEP_LAST` / `REJECT` for a repeated member name         |
+
+A non-positive cap is rejected. `FooJSON.fromJSON(json)` uses `JSONParserConfig.DEFAULT`; pass a config to override. The overload takes a config rather than a `JSONParser` because a parser holds per-parse cursor state and must not be shared across threads.
+
+`duplicateKeyPolicy` defaults to `KEEP_LAST`, matching every mainstream JSON parser. Use `REJECT` where a document is security-relevant and two systems disagreeing about which occurrence wins would matter.
+
+A repeated `@JSONTypeInfo` discriminator key is rejected under every policy. The subtype is chosen from the first occurrence before the object is read, so no policy can be applied to it after the fact.
+
+### Exporting the config types
+
+The processor emits the runtime into two packages of the consuming module: `<module>.internal` for the parser, writer, and observers, and `<module>.json` for `JSONParserConfig` and `DuplicateKeyPolicy`. Add
+
+```java
+exports com.example.json;
+```
+
+to your `module-info.java` to name those two types in your own public API. Without it they are non-exported, and nothing else changes.
 
 ## Build
 
