@@ -25,7 +25,13 @@ public class PolicyCodegenTest {
       Class<?> j = loader.loadClass("demo.internal.DirectionsJSON");
       // readOnly + writeOnly + ignored all parse-absent; only `both` and `readOnly` round on the read side.
       Object o = j.getMethod("fromJSON", String.class)
-          .invoke(null, "{\"both\":\"b\",\"readOnly\":\"r\",\"writeOnly\":\"w\",\"ignored\":\"i\"}");
+          .invoke(null, """
+              {
+                "both": "b",
+                "readOnly": "r",
+                "writeOnly": "w",
+                "ignored": "i"
+              }""");
       // readOnly is NOT deserialized -> stays null; writeOnly IS deserialized; ignored is NOT.
       assertEquals(t.getMethod("both").invoke(o), "b");
       assertNull(t.getMethod("readOnly").invoke(o), "readOnly must not be read from input");
@@ -42,7 +48,8 @@ public class PolicyCodegenTest {
       Object o = t.getConstructor(String.class, String.class, String.class, String.class, java.util.List.class)
           .newInstance("b", "r", "w", "i", null);
       // readOnly IS serialized; writeOnly and ignored are NOT; null tags list is omitted.
-      assertEquals(j.getMethod("toJSON", t).invoke(null, o), "{\"both\":\"b\",\"readOnly\":\"r\"}");
+      assertEquals(j.getMethod("toJSON", t).invoke(null, o), """
+          {"both":"b","readOnly":"r"}""");
     }
   }
 
@@ -53,13 +60,15 @@ public class PolicyCodegenTest {
       Class<?> j = loader.loadClass("demo.internal.DirectionsJSON");
       // readOnly gates collection members the same way as scalars: serialized, never read from input.
       Object o = j.getMethod("fromJSON", String.class)
-          .invoke(null, "{\"both\":\"b\",\"tags\":[\"a\",\"b\"]}");
+          .invoke(null, """
+              {"both":"b","tags":["a","b"]}""");
       assertEquals(t.getMethod("both").invoke(o), "b");
       assertNull(t.getMethod("tags").invoke(o), "readOnly tags must not be read from input");
       Object out = t.getConstructor(String.class, String.class, String.class, String.class, java.util.List.class)
           .newInstance("b", "r", "w", "i", java.util.List.of("x", "y"));
       assertEquals(j.getMethod("toJSON", t).invoke(null, out),
-          "{\"both\":\"b\",\"readOnly\":\"r\",\"tags\":[\"x\",\"y\"]}");
+          """
+              {"both":"b","readOnly":"r","tags":["x","y"]}""");
     }
   }
 
@@ -68,8 +77,8 @@ public class PolicyCodegenTest {
     try (var loader = (URLClassLoader) policies.loader()) {
       Class<?> t = loader.loadClass("demo.Times");
       Class<?> j = loader.loadClass("demo.internal.TimesJSON");
-      String json = "{\"date\":\"03/14/2026\",\"stamp\":\"2026-03-14T09:26:53\","
-          + "\"millis\":1741944413000,\"seconds\":1741944413}";
+      String json = """
+          {"date":"03/14/2026","stamp":"2026-03-14T09:26:53","millis":1741944413000,"seconds":1741944413}""";
       Object o = j.getMethod("fromJSON", String.class).invoke(null, json);
       assertEquals(t.getMethod("date").invoke(o), java.time.LocalDate.of(2026, 3, 14));
       assertEquals(t.getMethod("millis").invoke(o), java.time.Instant.ofEpochMilli(1741944413000L));
@@ -98,7 +107,8 @@ public class PolicyCodegenTest {
     try (var loader = (URLClassLoader) policies.loader()) {
       Class<?> t = loader.loadClass("demo.Stamped");
       Class<?> j = loader.loadClass("demo.internal.StampedJSON");
-      String json = "{\"at\":\"2026-03-14T09:26:53Z\"}";
+      String json = """
+          {"at":"2026-03-14T09:26:53Z"}""";
       Object o = j.getMethod("fromJSON", String.class).invoke(null, json);
       assertEquals(t.getMethod("at").invoke(o), java.time.Instant.parse("2026-03-14T09:26:53Z"));
       assertEquals(j.getMethod("toJSON", t).invoke(null, o), json);
@@ -124,7 +134,8 @@ public class PolicyCodegenTest {
     try (var loader = (URLClassLoader) policies.loader()) {
       Class<?> j = loader.loadClass("demo.internal.TimesJSON");
       var e = expectThrows(InvocationTargetException.class,
-          () -> j.getMethod("fromJSON", String.class).invoke(null, "{\"seconds\":" + value + "}"));
+          () -> j.getMethod("fromJSON", String.class).invoke(null, """
+              {"seconds":{{value}}}""".replace("{{value}}", value)));
       assertEquals(e.getCause().getClass().getSimpleName(), "JSONProcessingException");
       assertEquals(e.getCause().getMessage(), message);
     }

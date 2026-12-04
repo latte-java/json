@@ -76,7 +76,13 @@ public class HardenedParserCodegenTest {
   @Test
   public void injectedConfigRejectsDuplicateTypedField() throws Exception {
     try (var loader = (URLClassLoader) simple.loader()) {
-      assertParseFails(loader, "{\"name\":\"Alice\",\"age\":30,\"name\":\"Bob\",\"email\":\"a@x.io\"}",
+      assertParseFails(loader, """
+          {
+            "name": "Alice",
+            "age": 30,
+            "name": "Bob",
+            "email": "a@x.io"
+          }""",
           config(loader, Map.of("duplicateKeyPolicy", "REJECT")), "Duplicate JSON key [name]");
     }
   }
@@ -84,7 +90,13 @@ public class HardenedParserCodegenTest {
   @Test
   public void injectedConfigAppliesKeepFirstToTypedField() throws Throwable {
     try (var loader = (URLClassLoader) simple.loader()) {
-      Object user = parse(loader, "{\"name\":\"Alice\",\"age\":30,\"name\":\"Bob\",\"email\":\"a@x.io\"}",
+      Object user = parse(loader, """
+          {
+            "name": "Alice",
+            "age": 30,
+            "name": "Bob",
+            "email": "a@x.io"
+          }""",
           config(loader, Map.of("duplicateKeyPolicy", "KEEP_FIRST")));
       assertEquals(loader.loadClass("demo.User").getMethod("name").invoke(user), "Alice");
     }
@@ -93,7 +105,12 @@ public class HardenedParserCodegenTest {
   @Test
   public void injectedConfigEnforcesMaxNumberLengthOnTypedField() throws Exception {
     try (var loader = (URLClassLoader) simple.loader()) {
-      assertParseFails(loader, "{\"name\":\"Alice\",\"age\":123456,\"email\":\"a@x.io\"}",
+      assertParseFails(loader, """
+          {
+            "name": "Alice",
+            "age": 123456,
+            "email": "a@x.io"
+          }""",
           config(loader, Map.of("maxNumberLength", 3)), "maxNumberLength");
     }
   }
@@ -103,7 +120,8 @@ public class HardenedParserCodegenTest {
     // demo.User has no @JSONCatchAll and is not strict, so dispatchUnknown() is false and unknown keys take the
     // skip branch. Counting only recognized members would exempt the attacker-controlled part of the document.
     try (var loader = (URLClassLoader) simple.loader()) {
-      StringBuilder json = new StringBuilder("{\"name\":\"Alice\",\"age\":30,\"email\":\"a@x.io\"");
+      StringBuilder json = new StringBuilder("""
+          {"name":"Alice","age":30,"email":"a@x.io\"""");
       for (int i = 0; i < 50; i++) {
         json.append(",\"unknown").append(i).append("\":1");
       }
@@ -117,7 +135,14 @@ public class HardenedParserCodegenTest {
     // REJECT exists so two systems cannot disagree about which occurrence wins. A key this companion ignores
     // may be modelled by a peer, so skipping the check here would leave that disagreement in place.
     try (var loader = (URLClassLoader) simple.loader()) {
-      assertParseFails(loader, "{\"name\":\"Alice\",\"age\":30,\"email\":\"a@x.io\",\"extra\":1,\"extra\":2}",
+      assertParseFails(loader, """
+          {
+            "name": "Alice",
+            "age": 30,
+            "email": "a@x.io",
+            "extra": 1,
+            "extra": 2
+          }""",
           config(loader, Map.of("duplicateKeyPolicy", "REJECT")), "Duplicate JSON key [extra]");
     }
   }
@@ -125,7 +150,12 @@ public class HardenedParserCodegenTest {
   @Test
   public void defaultFromJSONStillWorksWithoutAnExplicitConfig() throws Exception {
     try (var loader = (URLClassLoader) simple.loader()) {
-      byte[] json = "{\"name\":\"Alice\",\"age\":30,\"email\":\"a@x.io\"}".getBytes(StandardCharsets.UTF_8);
+      byte[] json = """
+          {
+            "name": "Alice",
+            "age": 30,
+            "email": "a@x.io"
+          }""".getBytes(StandardCharsets.UTF_8);
       Object user = loader.loadClass("demo.internal.UserJSON")
                           .getMethod("fromJSON", byte[].class)
                           .invoke(null, (Object) json);

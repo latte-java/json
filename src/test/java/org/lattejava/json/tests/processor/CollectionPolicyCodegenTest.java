@@ -55,14 +55,16 @@ public class CollectionPolicyCodegenTest {
   @Test
   public void omitEmptyDropsAnEmptyListAndMap() throws Exception {
     try (var loader = (URLClassLoader) collectionPolicy.loader()) {
-      assertEquals(toJSON(loader, claims(loader, List.of(), Map.of(), "i")), "{\"iss\":\"i\"}");
+      assertEquals(toJSON(loader, claims(loader, List.of(), Map.of(), "i")), """
+          {"iss":"i"}""");
     }
   }
 
   @Test
   public void omitEmptyKeepsAPopulatedCollection() throws Exception {
     try (var loader = (URLClassLoader) collectionPolicy.loader()) {
-      assertEquals(toJSON(loader, claims(loader, List.of("a"), Map.of(), "i")), "{\"aud\":[\"a\"],\"iss\":\"i\"}");
+      assertEquals(toJSON(loader, claims(loader, List.of("a"), Map.of(), "i")), """
+          {"aud":["a"],"iss":"i"}""");
     }
   }
 
@@ -70,7 +72,8 @@ public class CollectionPolicyCodegenTest {
   public void omitEmptyLeavesNullHandlingToOmitNulls() throws Exception {
     // omitNulls already drops a null collection; omitEmpty must not change that, so absent and empty match.
     try (var loader = (URLClassLoader) collectionPolicy.loader()) {
-      assertEquals(toJSON(loader, claims(loader, null, null, "i")), "{\"iss\":\"i\"}");
+      assertEquals(toJSON(loader, claims(loader, null, null, "i")), """
+          {"iss":"i"}""");
     }
   }
 
@@ -78,28 +81,40 @@ public class CollectionPolicyCodegenTest {
   public void omitEmptyAppliesToEverySupportedCollectionKind() throws Exception {
     // omitEmpty is validated against isCollection(), which admits exactly these four member kinds.
     try (var loader = (URLClassLoader) collectionPolicy.loader()) {
-      assertEquals(toJSON(loader, claims(loader, List.of(), Map.of(), Set.of(), Map.of(), "i")), "{\"iss\":\"i\"}");
+      assertEquals(toJSON(loader, claims(loader, List.of(), Map.of(), Set.of(), Map.of(), "i")), """
+          {"iss":"i"}""");
 
       assertEquals(toJSON(loader, claims(loader, List.of(), Map.of(), Set.of("s"), Map.of(), "i")),
-          "{\"scopes\":[\"s\"],\"iss\":\"i\"}");
+          """
+              {"scopes":["s"],"iss":"i"}""");
       assertEquals(toJSON(loader, claims(loader, List.of(), Map.of(), Set.of(), Map.of("k", "v"), "i")),
-          "{\"dynamic\":{\"k\":\"v\"},\"iss\":\"i\"}");
+          """
+              {"dynamic":{"k":"v"},"iss":"i"}""");
       assertEquals(toJSON(loader, claims(loader, List.of(), Map.of("t", "v"), Set.of(), Map.of(), "i")),
-          "{\"tags\":{\"t\":\"v\"},\"iss\":\"i\"}");
+          """
+              {"tags":{"t":"v"},"iss":"i"}""");
     }
   }
 
   @Test
   public void singleValueAsArrayReadsABareStringAsAOneElementList() throws Exception {
     try (var loader = (URLClassLoader) collectionPolicy.loader()) {
-      assertEquals(read(loader, fromJSON(loader, "{\"aud\":\"one\",\"iss\":\"i\"}"), "aud"), List.of("one"));
+      assertEquals(read(loader, fromJSON(loader, """
+          {
+            "aud": "one",
+            "iss": "i"
+          }"""), "aud"), List.of("one"));
     }
   }
 
   @Test
   public void singleValueAsArrayStillReadsAnArray() throws Exception {
     try (var loader = (URLClassLoader) collectionPolicy.loader()) {
-      assertEquals(read(loader, fromJSON(loader, "{\"aud\":[\"one\",\"two\"],\"iss\":\"i\"}"), "aud"),
+      assertEquals(read(loader, fromJSON(loader, """
+          {
+            "aud": ["one", "two"],
+            "iss": "i"
+          }"""), "aud"),
           List.of("one", "two"));
     }
   }
@@ -108,8 +123,10 @@ public class CollectionPolicyCodegenTest {
   public void singleValueAsArrayWritesBackAsAnArray() throws Exception {
     // Deserialize-only, so the scalar form does not round-trip. Asserted so the asymmetry stays deliberate.
     try (var loader = (URLClassLoader) collectionPolicy.loader()) {
-      assertEquals(toJSON(loader, fromJSON(loader, "{\"aud\":\"one\",\"iss\":\"i\"}")),
-          "{\"aud\":[\"one\"],\"iss\":\"i\"}");
+      assertEquals(toJSON(loader, fromJSON(loader, """
+          {"aud":"one","iss":"i"}""")),
+          """
+              {"aud":["one"],"iss":"i"}""");
     }
   }
 
@@ -117,7 +134,12 @@ public class CollectionPolicyCodegenTest {
   public void singleValueAsArrayYieldsTheSameMutableTypesTheArrayPathDoes() throws Exception {
     // The array path builds an ArrayList/LinkedHashSet. List.of here would make mutability depend on wire form.
     try (var loader = (URLClassLoader) collectionPolicy.loader()) {
-      Object fromScalar = fromJSON(loader, "{\"aud\":\"one\",\"roles\":\"admin\",\"iss\":\"i\"}");
+      Object fromScalar = fromJSON(loader, """
+          {
+            "aud": "one",
+            "roles": "admin",
+            "iss": "i"
+          }""");
       @SuppressWarnings("unchecked")
       List<String> aud = (List<String>) read(loader, fromScalar, "aud");
       @SuppressWarnings("unchecked")
@@ -147,7 +169,11 @@ public class CollectionPolicyCodegenTest {
     // for the member, and is rejected like any other mismatch rather than left unbound.
     try (var loader = (URLClassLoader) collectionPolicy.loader()) {
       var e = expectThrows(InvocationTargetException.class,
-          () -> fromJSON(loader, "{\"" + member + "\":" + value + ",\"iss\":\"i\"}"));
+          () -> fromJSON(loader, """
+              {
+                "{{member}}": {{value}},
+                "iss": "i"
+              }""".replace("{{member}}", member).replace("{{value}}", value)));
       assertEquals(e.getCause().getMessage(),
           "Key [" + member + "] of type [Claims] cannot be read from a JSON " + shape);
     }
@@ -158,7 +184,11 @@ public class CollectionPolicyCodegenTest {
     // null is the absence of a value, never a collection wrapping a null.
     try (var loader = (URLClassLoader) collectionPolicy.loader()) {
       for (String member : List.of("aud", "roles", "ids")) {
-        Object parsed = fromJSON(loader, "{\"" + member + "\":null,\"iss\":\"i\"}");
+        Object parsed = fromJSON(loader, """
+            {
+              "{{member}}": null,
+              "iss": "i"
+            }""".replace("{{member}}", member));
         assertNull(read(loader, parsed, member), member);
       }
     }
@@ -169,7 +199,11 @@ public class CollectionPolicyCodegenTest {
     // The element only has to read from a JSON string, which is what isStringForm() covers: String, enum,
     // UUID, java.time. Restricting to String and enum would reject UUID for no reason.
     try (var loader = (URLClassLoader) collectionPolicy.loader()) {
-      Object parsed = fromJSON(loader, "{\"ids\":\"5c3f1e64-0000-4000-8000-000000000001\",\"iss\":\"i\"}");
+      Object parsed = fromJSON(loader, """
+          {
+            "ids": "5c3f1e64-0000-4000-8000-000000000001",
+            "iss": "i"
+          }""");
       assertEquals(read(loader, parsed, "ids"),
           List.of(UUID.fromString("5c3f1e64-0000-4000-8000-000000000001")));
     }

@@ -19,7 +19,11 @@ public class BuilderCodegenTest {
   @Test
   public void aBuilderMethodFailurePropagatesUnchanged() throws Exception {
     try (var loader = (URLClassLoader) builders.loader()) {
-      var e = expectThrows(InvocationTargetException.class, () -> parse(loader, "{\"id\":\"a\",\"x-y\":1}"));
+      var e = expectThrows(InvocationTargetException.class, () -> parse(loader, """
+          {
+            "id": "a",
+            "x-y": 1
+          }"""));
       assertEquals(e.getCause().getClass(), IllegalArgumentException.class);
       assertEquals(e.getCause().getMessage(), "Claim [x-y] is reserved");
     }
@@ -31,8 +35,13 @@ public class BuilderCodegenTest {
       Class<?> t = loader.loadClass("demo.Token");
       // The builder defaults kind; a parsed value reflects the document alone, so writing with nulls omitted and
       // reading back cannot resurrect the default.
-      assertNull(t.getMethod("kind").invoke(parse(loader, "{\"id\":\"a\"}")));
-      assertNull(t.getMethod("kind").invoke(parse(loader, "{\"id\":\"a\",\"kind\":null}")));
+      assertNull(t.getMethod("kind").invoke(parse(loader, """
+          {"id":"a"}""")));
+      assertNull(t.getMethod("kind").invoke(parse(loader, """
+          {
+            "id": "a",
+            "kind": null
+          }""")));
     }
   }
 
@@ -46,7 +55,11 @@ public class BuilderCodegenTest {
   public void ignoredFluentMethodIsNotAMember() throws Exception {
     try (var loader = (URLClassLoader) builders.loader()) {
       Class<?> t = loader.loadClass("demo.Token");
-      Object o = parse(loader, "{\"id\":\"a\",\"from\":\"z\"}");
+      Object o = parse(loader, """
+          {
+            "id": "a",
+            "from": "z"
+          }""");
       assertEquals(((Map<?, ?>) t.getMethod("claims").invoke(o)).get("from"), "z");
     }
   }
@@ -56,7 +69,8 @@ public class BuilderCodegenTest {
     try (var loader = (URLClassLoader) builders.loader()) {
       Class<?> t = loader.loadClass("demo.Token");
       Class<?> j = loader.loadClass("demo.internal.TokenJSON");
-      String json = "{\"count\":3,\"id\":\"a\",\"kind\":\"k\",\"tag_list\":[\"x\",\"y\"],\"n\":42,\"o\":{\"k\":\"v\"}}";
+      String json = """
+          {"count":3,"id":"a","kind":"k","tag_list":["x","y"],"n":42,"o":{"k":"v"}}""";
       Object o = parse(loader, json);
       assertEquals(t.getMethod("count").invoke(o), 3);
       assertEquals(t.getMethod("id").invoke(o), "a");
@@ -70,7 +84,8 @@ public class BuilderCodegenTest {
   @Test
   public void wrongTypedMemberIsRejected() throws Exception {
     try (var loader = (URLClassLoader) builders.loader()) {
-      var e = expectThrows(InvocationTargetException.class, () -> parse(loader, "{\"id\":7}"));
+      var e = expectThrows(InvocationTargetException.class, () -> parse(loader, """
+          {"id":7}"""));
       assertEquals(e.getCause().getMessage(), "Key [id] of type [Token] cannot be read from a JSON number");
     }
   }

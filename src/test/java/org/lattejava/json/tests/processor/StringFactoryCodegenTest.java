@@ -32,7 +32,11 @@ public class StringFactoryCodegenTest {
       Class<?> tokenJson = loader.loadClass("demo.internal.TokenJSON");
       Class<?> tokenClass = loader.loadClass("demo.Token");
       Object token = tokenJson.getMethod("fromJSON", String.class)
-                              .invoke(null, "{\"alg\":\"RS256\",\"kid\":\"k1\"}");
+                              .invoke(null, """
+                                  {
+                                    "alg": "RS256",
+                                    "kid": "k1"
+                                  }""");
       Object alg = tokenClass.getMethod("alg").invoke(token);
       assertEquals(alg.toString(), "RS256");
     }
@@ -47,7 +51,11 @@ public class StringFactoryCodegenTest {
       Class<?> algClass = loader.loadClass("demo.Alg");
       Object interned = algClass.getField("RS256").get(null);
       Object token = tokenJson.getMethod("fromJSON", String.class)
-                              .invoke(null, "{\"alg\":\"RS256\",\"kid\":\"k1\"}");
+                              .invoke(null, """
+                                  {
+                                    "alg": "RS256",
+                                    "kid": "k1"
+                                  }""");
       assertSame(tokenClass.getMethod("alg").invoke(token), interned);
     }
   }
@@ -59,7 +67,11 @@ public class StringFactoryCodegenTest {
     try (var loader = (URLClassLoader) stringFactory.loader()) {
       Method fromJSON = loader.loadClass("demo.internal.TokenJSON").getMethod("fromJSON", String.class);
       var invocationException = expectThrows(InvocationTargetException.class,
-          () -> fromJSON.invoke(null, "{\"alg\":\"NOT_AN_ALG\",\"kid\":\"k1\"}"));
+          () -> fromJSON.invoke(null, """
+              {
+                "alg": "NOT_AN_ALG",
+                "kid": "k1"
+              }"""));
       Throwable cause = invocationException.getCause();
       assertEquals(cause.getClass().getSimpleName(), "JSONProcessingException");
       assertTrue(cause.getMessage().contains("[NOT_AN_ALG]"), cause.getMessage());
@@ -72,7 +84,11 @@ public class StringFactoryCodegenTest {
     try (var loader = (URLClassLoader) stringFactory.loader()) {
       Object token = loader.loadClass("demo.internal.TokenJSON")
                            .getMethod("fromJSON", String.class)
-                           .invoke(null, "{\"alg\":null,\"kid\":\"k1\"}");
+                           .invoke(null, """
+                               {
+                                 "alg": null,
+                                 "kid": "k1"
+                               }""");
       assertNull(loader.loadClass("demo.Token").getMethod("alg").invoke(token));
     }
   }
@@ -86,7 +102,8 @@ public class StringFactoryCodegenTest {
       Object alg = algClass.getMethod("of", String.class).invoke(null, "ES256");
       Object token = tokenClass.getConstructor(algClass, String.class).newInstance(alg, "k2");
       String json = (String) tokenJson.getMethod("toJSON", tokenClass).invoke(null, token);
-      assertEquals(json, "{\"alg\":\"ES256\",\"kid\":\"k2\"}");
+      assertEquals(json, """
+          {"alg":"ES256","kid":"k2"}""");
     }
   }
 }

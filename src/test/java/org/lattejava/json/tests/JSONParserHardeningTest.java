@@ -66,21 +66,34 @@ public class JSONParserHardeningTest {
 
   @Test(dataProvider = "duplicateResolutions")
   public void duplicateKeyPolicyPicksTheConfiguredOccurrence(DuplicateKeyPolicy policy, long expected) {
-    var result = parser(policy).parse("{\"a\":1,\"a\":2,\"a\":3}", new AnyObjectObserver());
+    var result = parser(policy).parse("""
+        {
+          "a": 1,
+          "a": 2,
+          "a": 3
+        }""", new AnyObjectObserver());
     assertEquals(result.get("a"), expected);
   }
 
   @Test
   public void defaultParserKeepsLastOnDuplicateKeys() {
     // The zero-arg constructor preserves today's behavior: no rejection, last value wins.
-    var result = new JSONParser().parse("{\"a\":1,\"a\":2}", new AnyObjectObserver());
+    var result = new JSONParser().parse("""
+        {
+          "a": 1,
+          "a": 2
+        }""", new AnyObjectObserver());
     assertEquals(result.get("a"), 2L);
   }
 
   @Test
   public void rejectPolicyThrowsOnDuplicateKey() {
     var e = expectThrows(JSONProcessingException.class,
-        () -> parser(DuplicateKeyPolicy.REJECT).parse("{\"a\":1,\"a\":2}", new AnyObjectObserver()));
+        () -> parser(DuplicateKeyPolicy.REJECT).parse("""
+            {
+              "a": 1,
+              "a": 2
+            }""", new AnyObjectObserver()));
     assertTrue(e.getMessage().contains("Duplicate JSON key [a]"), e.getMessage());
   }
 
@@ -88,10 +101,26 @@ public class JSONParserHardeningTest {
   @DataProvider
   public Object[][] escapedDuplicateSpellings() {
     return new Object[][]{
-        {"{\"a\":1,\"\\u0061\":2}"},
-        {"{\"\\u0061\":1,\"a\":2}"},
-        {"{\"\\u0061\":1,\"\\u0061\":2}"},
-        {"{\"a\\u0062\":1,\"ab\":2}"}
+        {"""
+            {
+              "a": 1,
+              "\\u0061": 2
+            }"""},
+        {"""
+            {
+              "\\u0061": 1,
+              "a": 2
+            }"""},
+        {"""
+            {
+              "\\u0061": 1,
+              "\\u0061": 2
+            }"""},
+        {"""
+            {
+              "a\\u0062": 1,
+              "ab": 2
+            }"""}
     };
   }
 
@@ -104,7 +133,11 @@ public class JSONParserHardeningTest {
 
   @Test
   public void escapedKeepFirstKeepsTheEarliestSpelling() {
-    var result = parser(DuplicateKeyPolicy.KEEP_FIRST).parse("{\"a\":1,\"\\u0061\":2}", new AnyObjectObserver());
+    var result = parser(DuplicateKeyPolicy.KEEP_FIRST).parse("""
+        {
+          "a": 1,
+          "\\u0061": 2
+        }""", new AnyObjectObserver());
     assertEquals(result.get("a"), 1L);
   }
 
@@ -112,13 +145,19 @@ public class JSONParserHardeningTest {
   public void keepFirstPolicyStillValidatesDiscardedValues() {
     // KEEP_FIRST skips the value, not the syntax: a discarded duplicate must still be well-formed.
     var e = expectThrows(JSONProcessingException.class,
-        () -> parser(DuplicateKeyPolicy.KEEP_FIRST).parse("{\"a\":1,\"a\":@}", new AnyObjectObserver()));
+        () -> parser(DuplicateKeyPolicy.KEEP_FIRST).parse("""
+            {"a":1,"a":@}""", new AnyObjectObserver()));
     assertTrue(e.getMessage().contains("Invalid number"), e.getMessage());
   }
 
   @Test
   public void duplicatePolicyDoesNotFlagDistinctKeys() {
-    var result = parser(DuplicateKeyPolicy.REJECT).parse("{\"a\":1,\"b\":2,\"c\":3}", new AnyObjectObserver());
+    var result = parser(DuplicateKeyPolicy.REJECT).parse("""
+        {
+          "a": 1,
+          "b": 2,
+          "c": 3
+        }""", new AnyObjectObserver());
     assertEquals(result.get("a"), 1L);
     assertEquals(result.get("b"), 2L);
     assertEquals(result.get("c"), 3L);
@@ -128,7 +167,12 @@ public class JSONParserHardeningTest {
   public void duplicateDetectionResetsPerObject() {
     // Seen-key state is per parseObjectBody frame: the same key in sibling objects is not a duplicate.
     var result = parser(DuplicateKeyPolicy.REJECT)
-        .parse("{\"x\":1,\"a\":{\"x\":2},\"b\":{\"x\":3}}", new AnyObjectObserver());
+        .parse("""
+            {
+              "x": 1,
+              "a": {"x": 2},
+              "b": {"x": 3}
+            }""", new AnyObjectObserver());
     assertEquals(result.get("x"), 1L);
     assertEquals(result.get("a"), new LinkedHashMap<>(Map.of("x", 2L)));
     assertEquals(result.get("b"), new LinkedHashMap<>(Map.of("x", 3L)));
@@ -138,10 +182,18 @@ public class JSONParserHardeningTest {
   @DataProvider
   public Object[][] numberDigitRuns() {
     return new Object[][]{
-        {"integer", "{\"n\":123456}", "{\"n\":12345}"},
-        {"fraction", "{\"n\":1.23456}", "{\"n\":1.2345}"},
-        {"exponent", "{\"n\":1e00003}", "{\"n\":1e0003}"},
-        {"combined", "{\"n\":12.34e03}", "{\"n\":1.23e4}"}
+        {"integer", """
+            {"n":123456}""", """
+            {"n":12345}"""},
+        {"fraction", """
+            {"n":1.23456}""", """
+            {"n":1.2345}"""},
+        {"exponent", """
+            {"n":1e00003}""", """
+            {"n":1e0003}"""},
+        {"combined", """
+            {"n":12.34e03}""", """
+            {"n":1.23e4}"""}
     };
   }
 
@@ -159,7 +211,8 @@ public class JSONParserHardeningTest {
   public void maxNumberLengthExcludesSignsAndSeparators() {
     // The cap is a digit run: [-], [.], [e] and the exponent sign are structure, not digits.
     var parser = new JSONParser(JSONParserConfig.builder().maxNumberLength(5).build());
-    assertEquals(parser.parse("{\"n\":-1.23e-04}", new AnyObjectObserver()).get("n"), new BigDecimal("-1.23e-04"));
+    assertEquals(parser.parse("""
+        {"n":-1.23e-04}""", new AnyObjectObserver()).get("n"), new BigDecimal("-1.23e-04"));
   }
 
   @Test(dataProvider = "exponentSigns")
@@ -167,10 +220,12 @@ public class JSONParserHardeningTest {
     // Ten digits pass a digit-count cap of 1000, yet the number expands to a billion digits once something asks
     // for it as a BigInteger or a plain string. The exponent's value is capped by the same number.
     var e = expectThrows(JSONProcessingException.class,
-        () -> new JSONParser().parse("{\"n\":1e" + sign + "999999999}", new AnyObjectObserver()));
+        () -> new JSONParser().parse("""
+            {"n":1e{{sign}}999999999}""".replace("{{sign}}", sign), new AnyObjectObserver()));
     assertTrue(e.getMessage().contains("Number exponent exceeds maxNumberLength [1000]"), e.getMessage());
 
-    assertEquals(new JSONParser().parse("{\"n\":1e" + sign + "1000}", new AnyObjectObserver()).get("n"),
+    assertEquals(new JSONParser().parse("""
+        {"n":1e{{sign}}1000}""".replace("{{sign}}", sign), new AnyObjectObserver()).get("n"),
         new BigDecimal("1e" + sign + "1000"));
   }
 
@@ -183,33 +238,65 @@ public class JSONParserHardeningTest {
   public void maxNumberLengthDoesNotApplyToASkippedNumber() {
     // The cap bounds what a number allocates once materialized. A skipped one is never materialized, so like the
     // other allocation caps it is not enforced there; only the number grammar is.
-    assertNull(new JSONParser().parse("{\"n\":1e999999999}", SkipObserver.INSTANCE));
+    assertNull(new JSONParser().parse("""
+        {"n":1e999999999}""", SkipObserver.INSTANCE));
   }
 
   @Test
   public void maxNestingDepthAdmitsExactlyThatManyLevels() {
     // The top-level object is level one: a cap of n admits n containers nested inside one another, not n + 1.
     var one = JSONParserConfig.builder().maxNestingDepth(1).build();
-    assertEquals(new JSONParser(one).parse("{\"a\":1}", new AnyObjectObserver()).get("a"), 1L);
-    for (String tooDeep : List.of("{\"a\":{}}", "{\"a\":[]}")) {
+    assertEquals(new JSONParser(one).parse("""
+        {"a":1}""", new AnyObjectObserver()).get("a"), 1L);
+    for (String tooDeep : List.of("""
+        {
+          "a": {}
+        }""", """
+            {
+              "a": []
+            }""")) {
       var e = expectThrows(JSONProcessingException.class,
           () -> new JSONParser(one).parse(tooDeep, new AnyObjectObserver()));
       assertTrue(e.getMessage().contains("Maximum nesting depth [1] exceeded"), e.getMessage());
     }
 
     var three = JSONParserConfig.builder().maxNestingDepth(3).build();
-    assertNotNull(new JSONParser(three).parse("{\"a\":[{\"b\":1}]}", new AnyObjectObserver()));
+    assertNotNull(new JSONParser(three).parse("""
+        {
+          "a": [
+            {"b": 1}
+          ]
+        }""", new AnyObjectObserver()));
     expectThrows(JSONProcessingException.class,
-        () -> new JSONParser(three).parse("{\"a\":[{\"b\":[]}]}", new AnyObjectObserver()));
+        () -> new JSONParser(three).parse("""
+            {
+              "a": [
+                {
+                  "b": []
+                }
+              ]
+            }""", new AnyObjectObserver()));
   }
 
   @Test
   public void maxNestingDepthCountsTheSameInTheSkipPath() {
     // SkipObserver claims no keys, so every value below the root goes through skipValue rather than a callback.
     var three = JSONParserConfig.builder().maxNestingDepth(3).build();
-    new JSONParser(three).parse("{\"a\":[{\"b\":1}]}", SkipObserver.INSTANCE);
+    new JSONParser(three).parse("""
+        {
+          "a": [
+            {"b": 1}
+          ]
+        }""", SkipObserver.INSTANCE);
     var e = expectThrows(JSONProcessingException.class,
-        () -> new JSONParser(three).parse("{\"a\":[{\"b\":[]}]}", SkipObserver.INSTANCE));
+        () -> new JSONParser(three).parse("""
+            {
+              "a": [
+                {
+                  "b": []
+                }
+              ]
+            }""", SkipObserver.INSTANCE));
     assertTrue(e.getMessage().contains("Maximum nesting depth [3] exceeded"), e.getMessage());
   }
 
@@ -218,8 +305,10 @@ public class JSONParserHardeningTest {
   public Object[][] malformedValues() {
     return new Object[][]{
         {"{!!}"},
-        {"{\"k\" 1}"},
-        {"{\"k\":1,}"},
+        {"""
+            {"k" 1}"""},
+        {"""
+            {"k":1,}"""},
         {"[1 2]"},
         {"[1,]"},
         {"[}"},
@@ -227,8 +316,10 @@ public class JSONParserHardeningTest {
         {"\"\\u12G4\""},
         {"\"\\uD800\""},
         {"\"tab\there\""},
-        {"[\"\\q\"]"},
-        {"{\"\\q\":1}"},
+        {"""
+            ["\\q"]"""},
+        {"""
+            {"\\q":1}"""},
         {"@"}
     };
   }
@@ -236,7 +327,11 @@ public class JSONParserHardeningTest {
   @Test(dataProvider = "malformedValues")
   public void keepFirstPolicyHoldsADiscardedDuplicateToTheFullGrammar(String value) {
     // The earlier value stands, but which value wins must not decide whether the document is JSON at all.
-    String json = "{\"a\":1,\"a\":" + value + "}";
+    String json = """
+        {
+          "a": 1,
+          "a": {{value}}
+        }""".replace("{{value}}", value);
     expectThrows(JSONProcessingException.class,
         () -> parser(DuplicateKeyPolicy.KEEP_FIRST).parse(json, new AnyObjectObserver()));
     expectThrows(JSONProcessingException.class,
@@ -246,22 +341,46 @@ public class JSONParserHardeningTest {
   @Test(dataProvider = "malformedValues")
   public void anUnclaimedValueIsHeldToTheFullGrammar(String value) {
     expectThrows(JSONProcessingException.class,
-        () -> new JSONParser().parse("{\"unknown\":" + value + "}", SkipObserver.INSTANCE));
+        () -> new JSONParser().parse("""
+            {"unknown":{{value}}}""".replace("{{value}}", value), SkipObserver.INSTANCE));
   }
 
   @Test
   public void aWellFormedSkippedValueIsAccepted() {
-    String value = "{\"s\":\"a\\n\\u00e9\\uD83D\\uDE00\",\"n\":[-1.5e3,0,true,false,null,{}],\"o\":{\"k\":[]}}";
+    String value = """
+        {
+          "s": "a\\n\\u00e9\\uD83D\\uDE00",
+          "n": [
+            -1.5e3,
+            0,
+            true,
+            false,
+            null,
+            {}
+          ],
+          "o": {
+            "k": []
+          }
+        }""";
     assertNull(new JSONParser().parse("{\"unknown\": " + value + " }", SkipObserver.INSTANCE));
     assertEquals(parser(DuplicateKeyPolicy.KEEP_FIRST)
-        .parse("{\"a\":1,\"a\":" + value + "}", new AnyObjectObserver()).get("a"), 1L);
+        .parse("""
+            {
+              "a": 1,
+              "a": {{value}}
+            }""".replace("{{value}}", value), new AnyObjectObserver()).get("a"), 1L);
   }
 
   @Test
   public void maxObjectMembersEnforced() {
     var parser = new JSONParser(JSONParserConfig.builder().maxObjectMembers(2).build());
     var e = expectThrows(JSONProcessingException.class,
-        () -> parser.parse("{\"a\":1,\"b\":2,\"c\":3}", new AnyObjectObserver()));
+        () -> parser.parse("""
+            {
+              "a": 1,
+              "b": 2,
+              "c": 3
+            }""", new AnyObjectObserver()));
     assertTrue(e.getMessage().contains("maxObjectMembers"), e.getMessage());
   }
 
@@ -270,7 +389,12 @@ public class JSONParserHardeningTest {
     // The cap bounds parse work, not map size. Counting distinct keys would let {"a":1,"a":1,...} past any cap.
     var parser = new JSONParser(JSONParserConfig.builder().maxObjectMembers(2).build());
     var e = expectThrows(JSONProcessingException.class,
-        () -> parser.parse("{\"a\":1,\"a\":2,\"b\":3}", new AnyObjectObserver()));
+        () -> parser.parse("""
+            {
+              "a": 1,
+              "a": 2,
+              "b": 3
+            }""", new AnyObjectObserver()));
     assertTrue(e.getMessage().contains("maxObjectMembers"), e.getMessage());
   }
 
@@ -278,7 +402,17 @@ public class JSONParserHardeningTest {
   public void maxObjectMembersIsPerObjectNotCumulative() {
     // The counter is a local, so many small objects must not accumulate across them.
     var parser = new JSONParser(JSONParserConfig.builder().maxObjectMembers(2).build());
-    var result = parser.parse("{\"a\":{\"x\":1,\"y\":2},\"b\":{\"x\":3,\"y\":4}}", new AnyObjectObserver());
+    var result = parser.parse("""
+        {
+          "a": {
+            "x": 1,
+            "y": 2
+          },
+          "b": {
+            "x": 3,
+            "y": 4
+          }
+        }""", new AnyObjectObserver());
     assertEquals(result.get("a"), new LinkedHashMap<>(Map.of("x", 1L, "y", 2L)));
     assertEquals(result.get("b"), new LinkedHashMap<>(Map.of("x", 3L, "y", 4L)));
   }
@@ -287,14 +421,20 @@ public class JSONParserHardeningTest {
   public void maxArrayElementsEnforced() {
     var parser = new JSONParser(JSONParserConfig.builder().maxArrayElements(3).build());
     var e = expectThrows(JSONProcessingException.class,
-        () -> parser.parse("{\"xs\":[1,2,3,4]}", new AnyObjectObserver()));
+        () -> parser.parse("""
+            {
+              "xs": [1, 2, 3, 4]
+            }""", new AnyObjectObserver()));
     assertTrue(e.getMessage().contains("maxArrayElements"), e.getMessage());
   }
 
   @Test
   public void maxArrayElementsAllowsValuesAtTheBoundary() {
     var parser = new JSONParser(JSONParserConfig.builder().maxArrayElements(3).build());
-    var result = parser.parse("{\"xs\":[1,2,3]}", new AnyObjectObserver());
+    var result = parser.parse("""
+        {
+          "xs": [1, 2, 3]
+        }""", new AnyObjectObserver());
     assertEquals(result.get("xs"), List.of(1L, 2L, 3L));
   }
 }

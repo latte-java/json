@@ -33,7 +33,11 @@ public class JSONPlanObserverTest {
   public void aConvertedKeyWrittenTwoWaysIsADuplicate() {
     // The two keys differ as text and are one UUID, so the parser's own String comparison cannot see the repeat.
     var plan = JSONPlan.map(UUID::fromString, UUID::toString, stringLeaf());
-    String json = "{\"0000000A-0000-0000-0000-000000000000\":\"first\",\"0000000a-0000-0000-0000-000000000000\":\"second\"}";
+    String json = """
+        {
+          "0000000A-0000-0000-0000-000000000000": "first",
+          "0000000a-0000-0000-0000-000000000000": "second"
+        }""";
     UUID id = UUID.fromString("0000000a-0000-0000-0000-000000000000");
 
     var reject = new JSONParser(JSONParserConfig.builder().duplicateKeyPolicy(DuplicateKeyPolicy.REJECT).build());
@@ -48,7 +52,11 @@ public class JSONPlanObserverTest {
   @Test
   public void readsMapOfListOfInts() {
     var plan = JSONPlan.map(k -> k, k -> k, JSONPlan.list(intLeaf()));
-    Map<String, List<Integer>> v = new JSONParser().parse("{\"a\":[1,2],\"b\":[]}", new JSONPlanMapObserver<>(plan));
+    Map<String, List<Integer>> v = new JSONParser().parse("""
+        {
+          "a": [1, 2],
+          "b": []
+        }""", new JSONPlanMapObserver<>(plan));
     assertEquals(v.get("a"), List.of(1, 2));
     assertTrue(v.get("b").isEmpty());
     assertEquals(new ArrayList<>(v.keySet()), List.of("a", "b"));
@@ -58,7 +66,10 @@ public class JSONPlanObserverTest {
   public void readsMapOfMapOfStrings() {
     var plan = JSONPlan.map(k -> k, k -> k, JSONPlan.map(k -> k, k -> k, stringLeaf()));
     Map<String, Map<String, String>> v =
-        new JSONParser().parse("{\"o\":{\"i\":\"x\"}}", new JSONPlanMapObserver<>(plan));
+        new JSONParser().parse("""
+            {
+              "o": {"i": "x"}
+            }""", new JSONPlanMapObserver<>(plan));
     assertEquals(v.get("o").get("i"), "x");
     assertTrue(v.get("o") instanceof LinkedHashMap, "nested map is a LinkedHashMap");
   }
@@ -66,7 +77,10 @@ public class JSONPlanObserverTest {
   @Test
   public void readsSetNodeIntoLinkedHashSet() {
     var plan = JSONPlan.map(k -> k, k -> k, JSONPlan.set(stringLeaf()));
-    Map<String, Set<String>> v = new JSONParser().parse("{\"s\":[\"b\",\"a\"]}", new JSONPlanMapObserver<>(plan));
+    Map<String, Set<String>> v = new JSONParser().parse("""
+        {
+          "s": ["b", "a"]
+        }""", new JSONPlanMapObserver<>(plan));
     assertTrue(v.get("s") instanceof LinkedHashSet, "Set node accumulates into LinkedHashSet");
     assertEquals(new ArrayList<>(v.get("s")), List.of("b", "a"));
   }
@@ -77,7 +91,12 @@ public class JSONPlanObserverTest {
         JSONPlan.object("demo.Fake", AnyObjectObserver::new, (w, v) -> { w.beginObject(); w.endObject(); });
     var plan = JSONPlan.map(k -> k, k -> k, JSONPlan.list(leaf));
     Map<String, List<Map<String, Object>>> v =
-        new JSONParser().parse("{\"a\":[{\"x\":1}]}", new JSONPlanMapObserver<>(plan));
+        new JSONParser().parse("""
+            {
+              "a": [
+                {"x": 1}
+              ]
+            }""", new JSONPlanMapObserver<>(plan));
     assertEquals(v.get("a").getFirst().get("x"), 1L);
   }
 
@@ -86,7 +105,10 @@ public class JSONPlanObserverTest {
     var plan = JSONPlan.map(k -> "outer:" + k, k -> k,
         JSONPlan.map(k -> "inner:" + k, k -> k, intLeaf()));
     Map<String, Map<String, Integer>> v =
-        new JSONParser().parse("{\"a\":{\"b\":1}}", new JSONPlanMapObserver<>(plan));
+        new JSONParser().parse("""
+            {
+              "a": {"b": 1}
+            }""", new JSONPlanMapObserver<>(plan));
     assertEquals(v.get("outer:a").get("inner:b"), 1);
   }
 
@@ -94,7 +116,11 @@ public class JSONPlanObserverTest {
   public void nullValuesLand() {
     var plan = JSONPlan.map(k -> k, k -> k, JSONPlan.list(intLeaf()));
     Map<String, List<Integer>> v =
-        new JSONParser().parse("{\"a\":[1,null],\"b\":null}", new JSONPlanMapObserver<>(plan));
+        new JSONParser().parse("""
+            {
+              "a": [1, null],
+              "b": null
+            }""", new JSONPlanMapObserver<>(plan));
     assertEquals(v.get("a"), Arrays.asList(1, null));
     assertTrue(v.containsKey("b") && v.get("b") == null);
   }
@@ -103,7 +129,8 @@ public class JSONPlanObserverTest {
   public void scalarWhereArrayExpectedThrows() {
     var plan = JSONPlan.map(k -> k, k -> k, JSONPlan.list(intLeaf()));
     try {
-      new JSONParser().parse("{\"a\":5}", new JSONPlanMapObserver<>(plan));
+      new JSONParser().parse("""
+          {"a":5}""", new JSONPlanMapObserver<>(plan));
       fail("expected JSONProcessingException");
     } catch (JSONProcessingException expected) {
       assertTrue(expected.getMessage().contains("[List<java.lang.Integer>]"), expected.getMessage());
@@ -114,7 +141,10 @@ public class JSONPlanObserverTest {
   public void arrayWhereScalarExpectedThrows() {
     var plan = JSONPlan.map(k -> k, k -> k, intLeaf());
     try {
-      new JSONParser().parse("{\"a\":[1]}", new JSONPlanMapObserver<>(plan));
+      new JSONParser().parse("""
+          {
+            "a": [1]
+          }""", new JSONPlanMapObserver<>(plan));
       fail("expected JSONProcessingException");
     } catch (JSONProcessingException expected) {
       assertTrue(expected.getMessage().contains("[java.lang.Integer]"), expected.getMessage());
@@ -125,7 +155,13 @@ public class JSONPlanObserverTest {
   public void readsNestedArraysThroughArrayObserver() {
     var plan = JSONPlan.map(k -> k, k -> k, JSONPlan.list(JSONPlan.list(intLeaf())));
     Map<String, List<List<Integer>>> v =
-        new JSONParser().parse("{\"a\":[[1,2],[3]]}", new JSONPlanMapObserver<>(plan));
+        new JSONParser().parse("""
+            {
+              "a": [
+                [1, 2],
+                [3]
+              ]
+            }""", new JSONPlanMapObserver<>(plan));
     assertEquals(v.get("a"), List.of(List.of(1, 2), List.of(3)));
   }
 
@@ -133,7 +169,10 @@ public class JSONPlanObserverTest {
   public void wrongScalarKindInArrayThrows() {
     var plan = JSONPlan.map(k -> k, k -> k, JSONPlan.list(intLeaf()));
     try {
-      new JSONParser().parse("{\"a\":[\"x\"]}", new JSONPlanMapObserver<>(plan));
+      new JSONParser().parse("""
+          {
+            "a": ["x"]
+          }""", new JSONPlanMapObserver<>(plan));
       fail("expected JSONProcessingException");
     } catch (JSONProcessingException expected) {
       assertTrue(expected.getMessage().contains("element type [java.lang.Integer]"), expected.getMessage());
@@ -144,7 +183,10 @@ public class JSONPlanObserverTest {
   public void scalarWhereNestedArrayExpectedThrows() {
     var plan = JSONPlan.map(k -> k, k -> k, JSONPlan.list(JSONPlan.list(intLeaf())));
     try {
-      new JSONParser().parse("{\"a\":[1]}", new JSONPlanMapObserver<>(plan));
+      new JSONParser().parse("""
+          {
+            "a": [1]
+          }""", new JSONPlanMapObserver<>(plan));
       fail("expected JSONProcessingException");
     } catch (JSONProcessingException expected) {
       assertTrue(expected.getMessage().contains("element type [List<java.lang.Integer>]"), expected.getMessage());
