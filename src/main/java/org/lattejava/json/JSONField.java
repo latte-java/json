@@ -71,9 +71,9 @@ public @interface JSONField {
   boolean readOnly() default false;
 
   /**
-   * Whether a bare JSON scalar arriving where this member expects an array is accepted as a one-element collection,
+   * Whether a bare JSON string arriving where this member expects an array is accepted as a one-element collection,
    * instead of failing. Valid only on a {@code List} or {@code Set} member. Deserialize-only: serialization always
-   * writes an array, so a document read as a scalar is written back as a one-element array rather than round-tripping
+   * writes an array, so a document read as a string is written back as a one-element array rather than round-tripping
    * to its original shape. A wire form that must be preserved per instance cannot be expressed here — the choice
    * would depend on runtime state, and this attribute is a compile-time constant.
    */

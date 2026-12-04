@@ -141,15 +141,15 @@ public class DynamicMapCodegenTest {
   }
 
   @Test
-  public void scalarAtDynamicMapKeyIsIgnoredLeniently() throws Exception {
+  public void scalarAtDynamicMapKeyIsRejected() throws Exception {
     try (var loader = (URLClassLoader) dyn.loader()) {
       Class<?> t = loader.loadClass("demo.Settings");
       Class<?> j = loader.loadClass("demo.internal.SettingsJSON");
-      // a scalar (non-object) at the dynamic-map key has no matching object handler;
-      // with no catch-all and lenient (non-strict) defaults it is ignored and the field stays null
-      Object o = j.getMethod("fromJSON", String.class).invoke(null, "{\"id\":\"a\",\"prefs\":5}");
-      assertEquals(t.getMethod("id").invoke(o), "a");
-      assertNull(t.getMethod("prefs").invoke(o), "scalar at dynamic-map key is ignored leniently");
+      // A known key carrying the wrong JSON type is an error even on a lenient type: leniency is about keys the
+      // type does not declare, and dropping the value would bind an invalid document as an absent member.
+      var e = expectThrows(InvocationTargetException.class,
+          () -> j.getMethod("fromJSON", String.class).invoke(null, "{\"id\":\"a\",\"prefs\":5}"));
+      assertEquals(e.getCause().getMessage(), "Key [prefs] of type [Settings] cannot be read from a JSON number");
     }
   }
 }

@@ -4,8 +4,13 @@ package demo;
 public interface Alg {
   Alg RS256 = new StandardAlg("RS256");
 
+  /** Returns null for an unrecognized name, the common "unknown value" convention a constructor cannot express. */
   static Alg of(String name) {
-    return name.equals("RS256") ? RS256 : new StandardAlg(name);
+    return switch (name) {
+      case "RS256" -> RS256;
+      case "ES256" -> new StandardAlg("ES256");
+      default -> null;
+    };
   }
 
   String name();

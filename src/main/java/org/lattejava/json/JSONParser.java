@@ -47,10 +47,7 @@ public final class JSONParser {
     this(JSONParserConfig.DEFAULT);
   }
 
-  public JSONParser(int maxNestingDepth) {
-    this(JSONParserConfig.builder().maxNestingDepth(maxNestingDepth).build());
-  }
-
+  /** Reads {@code config} in; it is not retained. A config may be shared across threads, a parser may not. */
   public JSONParser(JSONParserConfig config) {
     Objects.requireNonNull(config, "config");
     this.maxNestingDepth = config.maxNestingDepth();
@@ -82,7 +79,7 @@ public final class JSONParser {
     if (src[pos] != '{') {
       throw error("Expected top-level JSON object but found [" + (char) (src[pos] & 0xFF) + "]");
     }
-    parseObjectInto(target, 0);
+    parseObjectInto(target, 1);
     skipWhitespace();
     if (pos != len) {
       throw error("Trailing content after JSON value");
@@ -116,7 +113,7 @@ public final class JSONParser {
       throw error("Expected top-level JSON object but found [" + (char) (src[pos] & 0xFF) + "]");
     }
     @SuppressWarnings("unchecked")
-    T result = (T) parsePolymorphicObject(target, 0);
+    T result = (T) parsePolymorphicObject(target, 1);
     skipWhitespace();
     if (pos != len) {
       throw error("Trailing content after JSON value");
@@ -399,9 +396,6 @@ public final class JSONParser {
           value = value * 10 + (src[pos] - '0');
         }
         pos++; digitCount++;
-        if (digitCount > maxNumberLength) {
-          throw error("Number digit-run exceeds maxNumberLength [" + maxNumberLength + "]");
-        }
       }
     } else {
       throw error("Invalid number");
@@ -412,9 +406,6 @@ public final class JSONParser {
       int fracStart = pos;
       while (pos < len && src[pos] >= '0' && src[pos] <= '9') {
         pos++; digitCount++;
-        if (digitCount > maxNumberLength) {
-          throw error("Number digit-run exceeds maxNumberLength [" + maxNumberLength + "]");
-        }
       }
       if (pos == fracStart) throw error("Number has [.] with no fractional digits");
     }
@@ -423,13 +414,26 @@ public final class JSONParser {
       pos++;
       if (pos < len && (src[pos] == '+' || src[pos] == '-')) pos++;
       int expStart = pos;
+      int exponent = 0;
       while (pos < len && src[pos] >= '0' && src[pos] <= '9') {
-        pos++; digitCount++;
-        if (digitCount > maxNumberLength) {
-          throw error("Number digit-run exceeds maxNumberLength [" + maxNumberLength + "]");
+        // Saturates well above any permitted cap rather than overflowing on a long digit run.
+        if (exponent < 100_000_000) {
+          exponent = exponent * 10 + (src[pos] - '0');
         }
+        pos++; digitCount++;
       }
       if (pos == expStart) throw error("Number has exponent marker with no exponent digits");
+      // The digit count alone does not bound the value: [1e999999999] is ten digits, yet expanding it to a
+      // BigInteger or a plain string materializes a billion of them. The magnitude is what gets allocated.
+      if (exponent > maxNumberLength) {
+        throw error("Number exponent exceeds maxNumberLength [" + maxNumberLength + "]");
+      }
+    }
+
+    // Once for the whole token, not per digit: the allocation this cap bounds is the BigInteger/BigDecimal built
+    // from the slice, and that happens after this point.
+    if (digitCount > maxNumberLength) {
+      throw error("Number digit-run exceeds maxNumberLength [" + maxNumberLength + "]");
     }
 
     numberStart = start;
@@ -479,6 +483,9 @@ public final class JSONParser {
       return;
     }
     boolean dispatchUnknown = target.dispatchUnknown();
+    // KEEP_LAST re-parses over the top and needs no bookkeeping, which keeps the default allocation-free here.
+    boolean trackDuplicates = duplicateKeyPolicy != DuplicateKeyPolicy.KEEP_LAST;
+    boolean discriminatorSeen = false;
     long knownSeenMask = 0L;
     Set<Integer> knownSeenOverflow = null;
     Set<String> unknownSeen = null;
@@ -521,57 +528,62 @@ public final class JSONParser {
       skipWhitespace();
       expect(':');
 
+      // Every member counts, claimed or not: unknown keys are the attacker-controlled part of the document.
+      memberCount++;
+      if (memberCount > maxObjectMembers) {
+        throw error("Object exceeds maxObjectMembers [" + maxObjectMembers + "]");
+      }
+
+      // Resolved before duplicate tracking, which materializes the key as a String and would push this onto the
+      // allocating branch.
       boolean skipThis = skipKey != null
           && (key == null ? Arrays.equals(src, keyStart, keyEnd, skipKey, 0, skipKey.length)
                           : Arrays.equals(key.getBytes(StandardCharsets.UTF_8), skipKey));
       if (skipThis) {
+        // Rejected under every policy: the scan-ahead already picked the subtype from the first occurrence, so
+        // KEEP_LAST cannot be honored here without a second pass.
+        if (discriminatorSeen) {
+          throw error("Duplicate discriminator key [" + new String(skipKey, StandardCharsets.UTF_8) + "]");
+        }
+        discriminatorSeen = true;
+      }
+
+      boolean repeated = false;
+      if (trackDuplicates && !skipThis) {
+        if (field >= 0 && field < 64) {
+          long bit = 1L << field;
+          repeated = (knownSeenMask & bit) != 0;
+          knownSeenMask |= bit;
+        } else if (field >= 0) {
+          if (knownSeenOverflow == null) knownSeenOverflow = new HashSet<>();
+          repeated = !knownSeenOverflow.add(field);
+        } else {
+          if (key == null) key = stringFrom(keyStart, keyEnd);
+          if (dispatchUnknown && target.tracksUnknownKeys()) {
+            // An observer that stores every unknown key answers for them itself, which saves a second set per object.
+            repeated = target.hasUnknownKey(key);
+          } else {
+            if (unknownSeen == null) unknownSeen = new HashSet<>();
+            repeated = !unknownSeen.add(key);
+          }
+        }
+        if (repeated && duplicateKeyPolicy == DuplicateKeyPolicy.REJECT) {
+          // A known key was matched as raw bytes and never decoded; an escaped one already has its String.
+          throw error("Duplicate JSON key [" + (key != null ? key : stringFrom(keyStart, keyEnd)) + "]");
+        }
+      }
+
+      if (skipThis || repeated) {
+        // repeated means KEEP_FIRST here: the earlier value stands, but this one must still be well-formed.
         skipWhitespace();
         skipValue(depth);
       } else if (field >= 0) {
-        boolean seen;
-        if (field < 64) {
-          long bit = 1L << field;
-          seen = (knownSeenMask & bit) != 0;
-          knownSeenMask |= bit;
-        } else {
-          if (knownSeenOverflow == null) knownSeenOverflow = new HashSet<>();
-          seen = !knownSeenOverflow.add(field);
-        }
-        if (seen) {
-          switch (duplicateKeyPolicy) {
-            case REJECT -> throw error("Duplicate JSON key ["
-                + (key != null ? key : stringFrom(keyStart, keyEnd)) + "]");
-            case KEEP_FIRST -> { skipWhitespace(); skipValue(depth); }
-            case KEEP_LAST -> parseValueTyped(target, field, depth);
-          }
-        } else {
-          memberCount++;
-          if (memberCount > maxObjectMembers) {
-            throw error("Object exceeds maxObjectMembers [" + maxObjectMembers + "]");
-          }
-          parseValueTyped(target, field, depth);
-        }
+        parseValueTyped(target, field, depth);
       } else if (dispatchUnknown) {
         if (key == null) {
           key = stringFrom(keyStart, keyEnd);
         }
-        if (unknownSeen == null) {
-          unknownSeen = new HashSet<>();
-        }
-        boolean seen = !unknownSeen.add(key);
-        if (seen) {
-          switch (duplicateKeyPolicy) {
-            case REJECT -> throw error("Duplicate JSON key [" + key + "]");
-            case KEEP_FIRST -> { skipWhitespace(); skipValue(depth); }
-            case KEEP_LAST -> parseValueLegacy(target, key, depth);
-          }
-        } else {
-          memberCount++;
-          if (memberCount > maxObjectMembers) {
-            throw error("Object exceeds maxObjectMembers [" + maxObjectMembers + "]");
-          }
-          parseValueLegacy(target, key, depth);
-        }
+        parseValueLegacy(target, key, depth);
       } else {
         skipWhitespace();
         skipValue(depth);
@@ -995,6 +1007,32 @@ public final class JSONParser {
     }
   }
 
+  /**
+   * Skips the array at {@link #pos}, which sits at nesting level {@code depth}, holding it to the same grammar as a
+   * parsed one.
+   */
+  private void skipArray(int depth) {
+    if (depth > maxNestingDepth) {
+      throw error("Maximum nesting depth [" + maxNestingDepth + "] exceeded");
+    }
+    pos++;
+    skipWhitespace();
+    if (pos < len && src[pos] == ']') {
+      pos++;
+      return;
+    }
+    while (true) {
+      skipWhitespace();
+      skipValue(depth);
+      skipWhitespace();
+      if (pos >= len) throw error("Unterminated array");
+      byte nc = src[pos];
+      if (nc == ',') { pos++; continue; }
+      if (nc == ']') { pos++; return; }
+      throw error("Expected [,] or []] but found [" + (char) (nc & 0xFF) + "]");
+    }
+  }
+
   private int skipContainerAt(int p, char open, char close) {
     int depth = 0;
     while (p < len) {
@@ -1083,35 +1121,109 @@ public final class JSONParser {
     return p;
   }
 
-  /** Skips the value at {@link #pos} without observer callbacks, enforcing the nesting-depth cap. */
-  private void skipValue(int depth) {
-    if (pos >= len) throw error("Unexpected end during scan-ahead");
-    byte c = src[pos];
-    if (c == '{' || c == '[') {
-      int p = pos;
-      int containers = 0;
-      while (p < len) {
-        byte b = src[p];
-        if (b == '"') { p = keyEndOfString(p); continue; }
-        if (b == '{' || b == '[') {
-          containers++;
-          if (depth + containers > maxNestingDepth) {
-            pos = p;
-            throw error("Maximum nesting depth [" + maxNestingDepth + "] exceeded");
-          }
-        } else if (b == '}' || b == ']') {
-          containers--;
-          if (containers == 0) {
-            pos = p + 1;
-            return;
-          }
-        }
-        p++;
-      }
-      pos = len;
-      throw error("Unterminated container in scan-ahead");
+  /**
+   * Skips the object at {@link #pos}, which sits at nesting level {@code depth}, holding it to the same grammar as a
+   * parsed one.
+   */
+  private void skipObject(int depth) {
+    if (depth > maxNestingDepth) {
+      throw error("Maximum nesting depth [" + maxNestingDepth + "] exceeded");
     }
-    pos = skipValueAt(pos);
+    pos++;
+    skipWhitespace();
+    if (pos < len && src[pos] == '}') {
+      pos++;
+      return;
+    }
+    while (true) {
+      skipWhitespace();
+      if (pos >= len || src[pos] != '"') {
+        throw error("Expected string key");
+      }
+      skipString();
+      skipWhitespace();
+      expect(':');
+      skipWhitespace();
+      skipValue(depth);
+      skipWhitespace();
+      if (pos >= len) throw error("Unterminated object");
+      byte nc = src[pos];
+      if (nc == ',') { pos++; continue; }
+      if (nc == '}') { pos++; return; }
+      throw error("Expected [,] or [}] but found [" + (char) (nc & 0xFF) + "]");
+    }
+  }
+
+  /**
+   * Skips the string at {@link #pos} without decoding it, rejecting exactly what {@link #parseString()} rejects:
+   * unescaped control characters, unknown escapes, malformed Unicode escapes, and unpaired surrogates.
+   */
+  private void skipString() {
+    int p = pos + 1;
+    while (p < len) {
+      int b = src[p] & 0xFF;
+      if (b == '"') {
+        pos = p + 1;
+        return;
+      }
+      if (b < 0x20) {
+        pos = p;
+        throw error("Unescaped control character [U+" + String.format("%04X", b) + "] in string");
+      }
+      if (b != '\\') {
+        p++;
+        continue;
+      }
+      if (p + 1 >= len) {
+        pos = p;
+        throw error("Unterminated escape sequence");
+      }
+      int esc = src[p + 1] & 0xFF;
+      switch (esc) {
+        case '"', '\\', '/', 'b', 'f', 'n', 'r', 't' -> p += 2;
+        case 'u' -> {
+          pos = p + 2;
+          int code = parseHex4();
+          if (Character.isHighSurrogate((char) code)) {
+            if (pos + 1 >= len || src[pos] != '\\' || src[pos + 1] != 'u') {
+              throw error("Lone high surrogate [\\u" + Integer.toHexString(code) + "]");
+            }
+            pos += 2;
+            if (!Character.isLowSurrogate((char) parseHex4())) {
+              throw error("High surrogate not followed by low surrogate");
+            }
+          } else if (Character.isLowSurrogate((char) code)) {
+            throw error("Lone low surrogate [\\u" + Integer.toHexString(code) + "]");
+          }
+          p = pos;
+        }
+        default -> {
+          pos = p;
+          throw error("Invalid escape [\\" + (char) esc + "]");
+        }
+      }
+    }
+    pos = p;
+    throw error("Unterminated string");
+  }
+
+  /**
+   * Skips the value at {@link #pos}, a member or element of a container at nesting level {@code depth}, without
+   * observer callbacks and without allocating. A skipped value is held to the same grammar as a parsed one, so a
+   * document is well-formed or not regardless of which of its members the observer claims. Of the caps, only the
+   * nesting depth applies: the others bound allocations this scan never makes.
+   */
+  private void skipValue(int depth) {
+    if (pos >= len) throw error("Unexpected end of input");
+    switch (src[pos]) {
+      case '"' -> skipString();
+      case '{' -> skipObject(depth + 1);
+      case '[' -> skipArray(depth + 1);
+      case 't' -> pos = skipLiteralAt(pos, "true");
+      case 'f' -> pos = skipLiteralAt(pos, "false");
+      case 'n' -> pos = skipLiteralAt(pos, "null");
+      default -> pos = skipNumberAt(pos);
+    }
   }
 
   private int skipValueAt(int p) {

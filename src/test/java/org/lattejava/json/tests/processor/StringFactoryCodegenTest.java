@@ -9,9 +9,13 @@ import module org.testng;
 
 import static org.testng.Assert.*;
 
-/** {@code @JSONField(asString = true)} on a type that cannot have a constructor at all -- an interface with a
+/**
+ * {@code @JSONField(asString = true)} on a type that cannot have a constructor at all -- an interface with a
  * {@code public static of(String)} interning factory. Without the factory half of the contract this shape is
- * unreachable, since {@code hasStringConstructor()} can never hold for an interface. */
+ * unreachable, since {@code hasStringConstructor()} can never hold for an interface.
+ *
+ * @author Brian Pontarelli
+ */
 public class StringFactoryCodegenTest {
 
   private static ProcessorHarness.Result stringFactory;
@@ -36,8 +40,7 @@ public class StringFactoryCodegenTest {
 
   @Test
   public void factoryInterningIsPreserved() throws Exception {
-    // Use case: reading through of() rather than a constructor is what makes the interned constant reachable, so
-    // reference equality against it must hold -- that is the whole reason the factory half exists.
+    // Reading through of() is what makes the interned constant reachable, so reference equality must hold.
     try (var loader = (URLClassLoader) stringFactory.loader()) {
       Class<?> tokenJson = loader.loadClass("demo.internal.TokenJSON");
       Class<?> tokenClass = loader.loadClass("demo.Token");
@@ -46,6 +49,31 @@ public class StringFactoryCodegenTest {
       Object token = tokenJson.getMethod("fromJSON", String.class)
                               .invoke(null, "{\"alg\":\"RS256\",\"kid\":\"k1\"}");
       assertSame(tokenClass.getMethod("alg").invoke(token), interned);
+    }
+  }
+
+  @Test
+  public void aFactoryReturningNullIsAParseFailureNotANullMember() throws Exception {
+    // A static factory often signals "unrecognized" by returning null, which a constructor cannot do. Binding
+    // that through would turn an invalid alg into an absent one and the document would parse clean.
+    try (var loader = (URLClassLoader) stringFactory.loader()) {
+      Method fromJSON = loader.loadClass("demo.internal.TokenJSON").getMethod("fromJSON", String.class);
+      var invocationException = expectThrows(InvocationTargetException.class,
+          () -> fromJSON.invoke(null, "{\"alg\":\"NOT_AN_ALG\",\"kid\":\"k1\"}"));
+      Throwable cause = invocationException.getCause();
+      assertEquals(cause.getClass().getSimpleName(), "JSONProcessingException");
+      assertTrue(cause.getMessage().contains("[NOT_AN_ALG]"), cause.getMessage());
+    }
+  }
+
+  @Test
+  public void aJSONNullStillBindsWithoutInvokingTheFactory() throws Exception {
+    // The null guard must not swallow a legitimately absent value: JSON null never reaches the factory at all.
+    try (var loader = (URLClassLoader) stringFactory.loader()) {
+      Object token = loader.loadClass("demo.internal.TokenJSON")
+                           .getMethod("fromJSON", String.class)
+                           .invoke(null, "{\"alg\":null,\"kid\":\"k1\"}");
+      assertNull(loader.loadClass("demo.Token").getMethod("alg").invoke(token));
     }
   }
 

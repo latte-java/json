@@ -7,12 +7,16 @@ package org.lattejava.json.processor;
 import module java.base;
 import module java.compiler;
 
+import org.lattejava.json.JSONBuilder;
 import org.lattejava.json.JSONCatchAll;
 import org.lattejava.json.JSONConstructor;
 import org.lattejava.json.JSONField;
 import org.lattejava.json.JSONRaw;
 
-/** Resolves a class's members: {@code @JSONConstructor} parameters or JavaBean properties. Stateless query object. */
+/**
+ * Resolves a class's members: {@code @JSONConstructor} parameters, {@code @JSONBuilder} methods, or JavaBean
+ * properties. Stateless query object.
+ */
 public final class ClassMemberDiscovery {
   private final ProcessingEnvironment processingEnv;
 
@@ -32,8 +36,16 @@ public final class ClassMemberDiscovery {
     return Character.toLowerCase(s.charAt(0)) + s.substring(1);
   }
 
-  /** Discovers a bean's properties (base-class first), excluding static and transient. */
+  /**
+   * Discovers the properties of a bean (base-class first, excluding static and transient) or, when {@code type} has a
+   * {@code @JSONBuilder} factory, of its builder.
+   */
   public List<BeanProperty> discoverProperties(TypeElement type) {
+    List<ExecutableElement> builders = jsonBuilders(type);
+    if (!builders.isEmpty()) {
+      return discoverBuilderProperties(type, builders.getFirst().getReturnType());
+    }
+
     List<TypeElement> chain = superclassChain(type);
     Map<String, VariableElement> fieldsByName = new LinkedHashMap<>();
     Set<String> transientNames = new HashSet<>();
@@ -75,7 +87,13 @@ public final class ClassMemberDiscovery {
   }
 
   public boolean isBean(TypeElement type) {
-    return type.getKind() == ElementKind.CLASS && jsonConstructors(type).isEmpty();
+    return type.getKind() == ElementKind.CLASS && jsonConstructors(type).isEmpty() && jsonBuilders(type).isEmpty();
+  }
+
+  public List<ExecutableElement> jsonBuilders(TypeElement type) {
+    return javax.lang.model.util.ElementFilter.methodsIn(type.getEnclosedElements()).stream()
+        .filter(m -> m.getAnnotation(JSONBuilder.class) != null)
+        .toList();
   }
 
   public List<ExecutableElement> jsonConstructors(TypeElement type) {
@@ -90,9 +108,13 @@ public final class ClassMemberDiscovery {
    * {@code ""} when none (the member must then be write-only/ignored).
    */
   public String resolveRead(TypeElement clazz, VariableElement param) {
-    String name = param.getSimpleName().toString();
+    return resolveRead(clazz, param.getSimpleName().toString(), param.asType());
+  }
+
+  /** As {@link #resolveRead(TypeElement, VariableElement)}, for a member known by name and type. */
+  public String resolveRead(TypeElement clazz, String name, TypeMirror type) {
     String cap = Character.toUpperCase(name.charAt(0)) + name.substring(1);
-    String typeName = param.asType().toString();
+    String typeName = type.toString();
     boolean booleanType = typeName.equals("boolean") || typeName.equals("java.lang.Boolean");
     boolean getter = false;
     boolean isGetter = false;
@@ -220,6 +242,31 @@ public final class ClassMemberDiscovery {
       }
     }
     return null;
+  }
+
+  /**
+   * Discovers the members of a {@code @JSONBuilder} class, in the builder's declaration order: each public fluent
+   * single-parameter method of {@code builder} is a member written through that method and read through the matching
+   * accessor of {@code type}. A method marked {@code @JSONField(ignore = true)} is not a member.
+   */
+  private List<BeanProperty> discoverBuilderProperties(TypeElement type, TypeMirror builder) {
+    var types = processingEnv.getTypeUtils();
+    List<BeanProperty> properties = new ArrayList<>();
+    for (ExecutableElement m : javax.lang.model.util.ElementFilter.methodsIn(ProcessorFacts.asTypeElement(builder).getEnclosedElements())) {
+      var mods = m.getModifiers();
+      JSONField field = m.getAnnotation(JSONField.class);
+      if (!mods.contains(javax.lang.model.element.Modifier.PUBLIC) || mods.contains(javax.lang.model.element.Modifier.STATIC) ||
+          m.getParameters().size() != 1 || !types.isSameType(types.erasure(m.getReturnType()), types.erasure(builder)) ||
+          (field != null && field.ignore())) {
+        continue;
+      }
+
+      String name = m.getSimpleName().toString();
+      TypeMirror tm = m.getParameters().getFirst().asType();
+      properties.add(new BeanProperty(name, tm, m, m, resolveRead(type, name, tm), name, true,
+          firstAnnotated(JSONRaw.class, m), firstAnnotated(JSONCatchAll.class, m), firstAnnotated(JSONField.class, m)));
+    }
+    return properties;
   }
 
   /** The first of {@code candidates} bearing {@code annotation}, else null. */

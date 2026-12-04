@@ -30,6 +30,22 @@ public class JSONPlanObserverTest {
   }
 
   @Test
+  public void aConvertedKeyWrittenTwoWaysIsADuplicate() {
+    // The two keys differ as text and are one UUID, so the parser's own String comparison cannot see the repeat.
+    var plan = JSONPlan.map(UUID::fromString, UUID::toString, stringLeaf());
+    String json = "{\"0000000A-0000-0000-0000-000000000000\":\"first\",\"0000000a-0000-0000-0000-000000000000\":\"second\"}";
+    UUID id = UUID.fromString("0000000a-0000-0000-0000-000000000000");
+
+    var reject = new JSONParser(JSONParserConfig.builder().duplicateKeyPolicy(DuplicateKeyPolicy.REJECT).build());
+    var e = expectThrows(JSONProcessingException.class, () -> reject.parse(json, new JSONPlanMapObserver<>(plan)));
+    assertTrue(e.getMessage().contains("Duplicate JSON key [0000000a-0000-0000-0000-000000000000]"), e.getMessage());
+
+    var keepFirst = new JSONParser(JSONParserConfig.builder().duplicateKeyPolicy(DuplicateKeyPolicy.KEEP_FIRST).build());
+    assertEquals(keepFirst.parse(json, new JSONPlanMapObserver<>(plan)), Map.of(id, "first"));
+    assertEquals(new JSONParser().parse(json, new JSONPlanMapObserver<>(plan)), Map.of(id, "second"));
+  }
+
+  @Test
   public void readsMapOfListOfInts() {
     var plan = JSONPlan.map(k -> k, k -> k, JSONPlan.list(intLeaf()));
     Map<String, List<Integer>> v = new JSONParser().parse("{\"a\":[1,2],\"b\":[]}", new JSONPlanMapObserver<>(plan));

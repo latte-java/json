@@ -118,9 +118,13 @@ public final class Component {
     return !ignore && !readOnly && hasWriter;
   }
 
-  /** The {@code Instant.ofEpoch*} factory for an epoch-instant member (deserialize). */
+  /**
+   * The factory expression that builds an epoch-instant member from a {@code long} (deserialize). Seconds go through
+   * {@code Conversions} because {@code Instant.ofEpochSecond} throws for a value outside the {@code Instant} range,
+   * which an 18-digit JSON integer can reach; every {@code long} is a valid epoch-millisecond count.
+   */
   public String epochFactory() {
-    return instant == InstantFormat.EPOCH_MILLIS ? "ofEpochMilli" : "ofEpochSecond";
+    return instant == InstantFormat.EPOCH_MILLIS ? "Instant.ofEpochMilli" : "Conversions.toInstantOfEpochSecond";
   }
 
   /** The {@code Instant} accessor (e.g. {@code toEpochMilli}) for an epoch-instant member (serialize). */
@@ -159,14 +163,19 @@ public final class Component {
     return !format.isEmpty();
   }
 
-  /** Whether this member is the {@code @JSONRaw} receiver: no wire key, never serialized, set from the object span. */
   /** Whether an empty collection is omitted from the output entirely; see {@code @JSONField(omitEmpty)}. */
   public boolean isOmitEmpty() {
     return omitEmpty;
   }
 
+  /** Whether this member is the {@code @JSONRaw} receiver: no wire key, never serialized, set from the object span. */
   public boolean isRaw() {
     return raw;
+  }
+
+  /** Whether a bare JSON scalar is read as a one-element collection; see {@code @JSONField(singleValueAsArray)}. */
+  public boolean isSingleValueAsArray() {
+    return singleValueAsArray;
   }
 
   public String name() {
@@ -179,11 +188,6 @@ public final class Component {
   }
 
   /** Whether this member is serialized (appears in {@code toJSON}): not ignored, not write-only, and readable. */
-  /** Whether a bare JSON scalar is read as a one-element collection; see {@code @JSONField(singleValueAsArray)}. */
-  public boolean isSingleValueAsArray() {
-    return singleValueAsArray;
-  }
-
   public boolean serialize() {
     return !ignore && !writeOnly && hasReader;
   }

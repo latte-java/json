@@ -219,10 +219,13 @@ public abstract class AbstractValidator {
             + "singleValueAsArray affects only deserialization, which a readOnly member never undergoes");
         return false;
       }
+      // isStringForm is what a JSON string reads into and what isSupportedComponentType admits, so anything
+      // passing here also survives validateCollectionTree. String-convertible elements never reach codegen:
+      // asString converts a member's own type, never its elements.
       TypeView element = mt.element();
-      if (element == null || !(element.isString() || element.isStringConvertible() || element.isEnum())) {
-        error(at, "@JSONField(singleValueAsArray) on member [" + name + "] requires a String, enum, or "
-            + "asString-convertible element type; the scalar form is read from a JSON string, so ["
+      if (element == null || !element.isStringForm()) {
+        error(at, "@JSONField(singleValueAsArray) on member [" + name + "] requires a String, enum, UUID, or "
+            + "java.time element type; the scalar form is read from a JSON string, so ["
             + (element == null ? "?" : element.name()) + "] elements have no scalar reading");
         return false;
       }

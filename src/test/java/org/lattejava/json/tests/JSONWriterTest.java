@@ -365,18 +365,18 @@ public class JSONWriterTest {
   }
 
   @Test
-  public void doubleNonFiniteRejectedLikeBigDecimalValueOf() {
+  public void doubleNonFiniteRejected() {
     for (double d : new double[]{Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY}) {
       JSONWriter w = JSONWriter.acquire(true);
       w.beginObject();
-      try {
-        w.decimal("d", d);
-        fail("Expected NumberFormatException for [" + d + "]");
-      } catch (NumberFormatException expected) {
-        // Same exception BigDecimal.valueOf threw before the fast path existed.
-      } finally {
-        w.finishBytes();
-      }
+      var e = expectThrows(JSONProcessingException.class, () -> w.decimal("d", d));
+      assertEquals(e.getMessage(), "Cannot serialize non-finite number [" + d + "]");
+
+      // A failed write is released by its caller, which hands the same cached writer to the next acquire.
+      w.release();
+      JSONWriter next = JSONWriter.acquire(true);
+      assertSame(next, w);
+      assertEquals(next.beginObject().endObject().finishString(), "{}");
     }
   }
 

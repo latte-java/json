@@ -77,4 +77,28 @@ public class CatchAllCodegenTest {
       assertEquals(j.getMethod("toJSON", t).invoke(null, o), json);
     }
   }
+
+  /** A known key of {@code Response(String id, int code, extras)} carrying a JSON type its member cannot read. */
+  @DataProvider
+  public Object[][] wrongTypedKnownKeys() {
+    return new Object[][]{
+        {"{\"id\":7}", "Key [id] of type [Response] cannot be read from a JSON number"},
+        {"{\"id\":true}", "Key [id] of type [Response] cannot be read from a JSON boolean"},
+        {"{\"id\":{\"a\":1}}", "Key [id] of type [Response] cannot be read from a JSON object"},
+        {"{\"id\":[\"a\"]}", "Key [id] of type [Response] cannot be read from a JSON array"},
+        {"{\"code\":\"7\"}", "Key [code] of type [Response] cannot be read from a JSON string"}
+    };
+  }
+
+  @Test(dataProvider = "wrongTypedKnownKeys")
+  public void wrongTypedKnownKeyIsRejectedNotCaptured(String json, String message) throws Exception {
+    // The catch-all is for keys the type does not declare. Capturing a declared key there would leave the member at
+    // its default with a same-named catch-all entry beside it, and serialize back as a duplicate-key document.
+    try (var loader = (URLClassLoader) catchall.loader()) {
+      Class<?> j = loader.loadClass("demo.internal.ResponseJSON");
+      var e = expectThrows(InvocationTargetException.class, () -> j.getMethod("fromJSON", String.class).invoke(null, json));
+      assertEquals(e.getCause().getClass().getSimpleName(), "JSONProcessingException");
+      assertEquals(e.getCause().getMessage(), message);
+    }
+  }
 }

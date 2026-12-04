@@ -80,37 +80,49 @@ public final class JSONParserConfig {
       if (maxArrayElements <= 0) {
         throw new IllegalArgumentException("maxArrayElements must be > 0 but found [" + maxArrayElements + "]");
       }
-      Objects.requireNonNull(duplicateKeyPolicy, "duplicateKeyPolicy");
       return new JSONParserConfig(this);
     }
 
-    /** How a repeated member name within one JSON object is resolved. Defaults to {@link DuplicateKeyPolicy#KEEP_LAST}. */
-    public Builder duplicateKeyPolicy(DuplicateKeyPolicy v) {
-      this.duplicateKeyPolicy = v;
+    /**
+     * How a repeated member name within one JSON object is resolved. Defaults to
+     * {@link DuplicateKeyPolicy#KEEP_LAST}.
+     */
+    public Builder duplicateKeyPolicy(DuplicateKeyPolicy duplicateKeyPolicy) {
+      if (duplicateKeyPolicy == null) {
+        throw new IllegalArgumentException("duplicateKeyPolicy must not be null");
+      }
+      this.duplicateKeyPolicy = duplicateKeyPolicy;
       return this;
     }
 
     /** Maximum number of elements in a single JSON array. Defaults to 10000. */
-    public Builder maxArrayElements(int v) {
-      this.maxArrayElements = v;
+    public Builder maxArrayElements(int maxArrayElements) {
+      this.maxArrayElements = maxArrayElements;
       return this;
     }
 
-    /** Maximum JSON object/array nesting depth, counted together. Defaults to 64. */
-    public Builder maxNestingDepth(int v) {
-      this.maxNestingDepth = v;
+    /**
+     * Maximum JSON object/array nesting depth, counted together. The top-level object is level one, so a cap of
+     * {@code n} admits exactly {@code n} containers nested inside one another. Defaults to 64.
+     */
+    public Builder maxNestingDepth(int maxNestingDepth) {
+      this.maxNestingDepth = maxNestingDepth;
       return this;
     }
 
-    /** Maximum digit-run length of a single JSON number: integer + fraction + exponent digits. Defaults to 1000. */
-    public Builder maxNumberLength(int v) {
-      this.maxNumberLength = v;
+    /**
+     * Maximum digit-run length of a single JSON number: integer + fraction + exponent digits. The exponent's value
+     * is held to the same number, because it sets how many digits the number expands to: {@code 1e999999999} is
+     * ten digits long and a billion digits wide. Defaults to 1000.
+     */
+    public Builder maxNumberLength(int maxNumberLength) {
+      this.maxNumberLength = maxNumberLength;
       return this;
     }
 
     /** Maximum number of members in a single JSON object. Defaults to 1000. */
-    public Builder maxObjectMembers(int v) {
-      this.maxObjectMembers = v;
+    public Builder maxObjectMembers(int maxObjectMembers) {
+      this.maxObjectMembers = maxObjectMembers;
       return this;
     }
   }

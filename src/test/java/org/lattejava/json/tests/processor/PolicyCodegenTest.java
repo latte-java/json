@@ -104,4 +104,29 @@ public class PolicyCodegenTest {
       assertEquals(j.getMethod("toJSON", t).invoke(null, o), json);
     }
   }
+
+  /** Values for the {@code EPOCH_SECONDS} member of {@code Times} that are JSON numbers but not valid instants. */
+  @DataProvider
+  public Object[][] invalidEpochSeconds() {
+    return new Object[][]{
+        {"999999999999999999", "Value [999999999999999999] is out of range for [Instant]"},
+        {"-999999999999999999", "Value [-999999999999999999] is out of range for [Instant]"},
+        {"1741944413.5", "Key [seconds] of type [Times] cannot be read from a JSON number"},
+        {"12345678901234567890", "Key [seconds] of type [Times] cannot be read from a JSON number"},
+        {"\"1741944413\"", "Key [seconds] of type [Times] cannot be read from a JSON string"}
+    };
+  }
+
+  @Test(dataProvider = "invalidEpochSeconds")
+  public void invalidEpochSecondsAreAParseFailure(String value, String message) throws Exception {
+    // Instant.ofEpochSecond throws DateTimeException past the Instant range, which an 18-digit integer reaches.
+    // Every failure on untrusted input surfaces as the one exception type callers catch.
+    try (var loader = (URLClassLoader) policies.loader()) {
+      Class<?> j = loader.loadClass("demo.internal.TimesJSON");
+      var e = expectThrows(InvocationTargetException.class,
+          () -> j.getMethod("fromJSON", String.class).invoke(null, "{\"seconds\":" + value + "}"));
+      assertEquals(e.getCause().getClass().getSimpleName(), "JSONProcessingException");
+      assertEquals(e.getCause().getMessage(), message);
+    }
+  }
 }

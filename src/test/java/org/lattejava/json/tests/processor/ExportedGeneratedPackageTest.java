@@ -11,24 +11,30 @@ import java.nio.file.Files;
 
 import static org.testng.Assert.*;
 
-/** A consuming module can {@code exports} the generated {@code <module>.json} package even though it exists only
+/**
+ * A consuming module can {@code exports} the generated {@code <module>.json} package even though it exists only
  * because annotation processing created it in the same compilation. This is what lets a consumer name
  * {@code JSONParserConfig} / {@code DuplicateKeyPolicy} in its own public API instead of re-declaring a parallel
- * copy of them. */
+ * copy of them.
+ *
+ * @author Brian Pontarelli
+ */
 public class ExportedGeneratedPackageTest {
 
-  @Test
-  public void moduleCanExportTheGeneratedJSONPackage() throws Exception {
-    ProcessorHarness.Result result = ProcessorHarness.compile("exportgen");
-    assertTrue(result.success(), "compile must succeed; " + result.diagnostics());
+  private static ProcessorHarness.Result exportgen;
+
+  @BeforeClass
+  public void compileOnce() throws Exception {
+    // The fixture's module-info exports demo.exportgen.json, so a successful compile is itself the assertion that
+    // exporting an annotation-processor-generated package works.
+    exportgen = ProcessorHarness.compile("exportgen");
+    assertTrue(exportgen.success(), "compile must succeed; " + exportgen.diagnostics());
   }
 
   @Test
-  public void exportedPackageHoldsTheConfigTypes() throws Exception {
-    ProcessorHarness.Result result = ProcessorHarness.compile("exportgen");
-    assertTrue(result.success(), result.diagnostics().toString());
+  public void exportedPackageHoldsTheConfigTypes() {
     for (String helper : org.lattejava.json.JSONProcessor.PUBLIC_HELPERS) {
-      Path cls = result.outputDir().resolve("demo/exportgen/json/" + helper + ".class");
+      Path cls = exportgen.outputDir().resolve("demo/exportgen/json/" + helper + ".class");
       assertTrue(Files.exists(cls), "expected [" + helper + "] in the exported package at [" + cls + "]");
     }
   }

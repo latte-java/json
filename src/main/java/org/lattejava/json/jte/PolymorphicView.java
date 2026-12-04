@@ -19,14 +19,16 @@ public final class PolymorphicView {
   private final String companionPackage;
   private final String discriminatorKey;
   private final String internalPackage;
+  private final String publicPackage;
   private final String qualifiedType;
   private final String simpleName;
   private final List<Subtype> subtypes;
 
-  public PolymorphicView(String companionPackage, String internalPackage, String qualifiedType, String simpleName,
-                         String companionName, String discriminatorKey, List<Subtype> subtypes) {
+  public PolymorphicView(String companionPackage, String internalPackage, String publicPackage, String qualifiedType,
+                         String simpleName, String companionName, String discriminatorKey, List<Subtype> subtypes) {
     this.companionPackage = companionPackage;
     this.internalPackage = internalPackage;
+    this.publicPackage = publicPackage;
     this.qualifiedType = qualifiedType;
     this.simpleName = simpleName;
     this.companionName = companionName;
@@ -48,6 +50,11 @@ public final class PolymorphicView {
 
   public String internalPackage() {
     return internalPackage;
+  }
+
+  /** The consumer's exportable {@code <module>.json} package, which holds {@code JSONParserConfig}. */
+  public String publicPackage() {
+    return publicPackage;
   }
 
   public String qualifiedType() {

@@ -35,6 +35,16 @@ public final class HelperEmitter {
     this.processingEnv = processingEnv;
   }
 
+  /** The unexported package {@link #INTERNAL_HELPERS} and the generated companions are emitted into. */
+  public static String internalPackage(ModuleElement module) {
+    return module.getQualifiedName() + ".internal";
+  }
+
+  /** The package {@link #PUBLIC_HELPERS} are emitted into, which a consumer may {@code exports}. */
+  public static String publicPackage(ModuleElement module) {
+    return module.getQualifiedName() + ".json";
+  }
+
   /** Emits the helpers into {@code module}'s {@code .internal} and {@code .json} packages once; later calls no-op. */
   public void emit(ModuleElement module) {
     if (emitted || module == null || module.isUnnamed()) {
@@ -43,31 +53,33 @@ public final class HelperEmitter {
     // Latch before emitting: as in the original, a mid-loop failure still reports its error but does not retry.
     emitted = true;
 
-    String internalPackage = module.getQualifiedName() + ".internal";
-    String publicPackage = module.getQualifiedName() + ".json";
+    String internalPackage = internalPackage(module);
+    String publicPackage = publicPackage(module);
 
     for (String helper : PUBLIC_HELPERS) {
-      if (!emitOne(helper, publicPackage, List.of())) {
+      String body = readHelper(helper);
+      if (body == null || !write(helper, publicPackage, List.of(), body)) {
         return;
       }
     }
     for (String helper : INTERNAL_HELPERS) {
-      if (!emitOne(helper, internalPackage, publicImportsFor(helper, publicPackage))) {
+      String body = readHelper(helper);
+      if (body == null || !write(helper, internalPackage, publicImportsFor(body, publicPackage), body)) {
         return;
       }
     }
   }
 
-  /** Returns the {@code <module>.json} imports {@code helper}'s source needs, based on which public types it names. */
-  private List<String> publicImportsFor(String helper, String publicPackage) {
-    String body = readHelper(helper);
-    if (body == null) {
-      return List.of();
-    }
+  /**
+   * Returns the {@code <module>.json} imports {@code body} needs, based on which public types it names. The word
+   * boundaries matter: a bare substring search would see {@code JSONParserConfig} as a reference to a public helper
+   * named {@code Config}, and inject an import for a type the source never mentions.
+   */
+  private List<String> publicImportsFor(String body, String publicPackage) {
     List<String> imports = new ArrayList<>();
-    for (String publicHelper : PUBLIC_HELPERS) {
-      if (Pattern.compile("\\b" + Pattern.quote(publicHelper) + "\\b").matcher(body).find()) {
-        imports.add(publicPackage + "." + publicHelper);
+    for (String helper : PUBLIC_HELPERS) {
+      if (Pattern.compile("\\b" + helper + "\\b").matcher(body).find()) {
+        imports.add(publicPackage + "." + helper);
       }
     }
     return imports;
@@ -87,13 +99,8 @@ public final class HelperEmitter {
     }
   }
 
-  /** Rewrites {@code helper}'s package to {@code pkg}, appends {@code imports}, and writes it. False on failure. */
-  private boolean emitOne(String helper, String pkg, List<String> imports) {
-    String body = readHelper(helper);
-    if (body == null) {
-      return false;
-    }
-
+  /** Rewrites {@code body}'s package to {@code pkg}, appends {@code imports}, and writes it. False on failure. */
+  private boolean write(String helper, String pkg, List<String> imports, String body) {
     StringBuilder header = new StringBuilder("package " + pkg + ";");
     for (String imported : imports) {
       header.append("\nimport ").append(imported).append(";");

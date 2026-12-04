@@ -41,7 +41,7 @@ This module is a **compile-time annotation processor**, not a runtime JSON libra
 
 The module `exports org.lattejava.json`, which contains:
 
-- **Annotations** — `@JSON` (type-level; elements `naming`, `omitNulls` default `true`, `strict` default `false`), `@JSONField` (per-member: `name`, `ignore`, `format`, `instant`, `readOnly`, `writeOnly`, `asString`, `omitEmpty`, `singleValueAsArray`), `@JSONCatchAll` (one `Map<String, Object>` bucket for unknown keys), `@JSONRaw` (one `String` member receiving the verbatim JSON text of the object being deserialized; deserialize-only, owns no wire key), `@JSONConstructor` (deserialization constructor for non-record classes), `@JSONTypeInfo` (`property` discriminator on a sealed interface) + `@JSONSubtype` (a subtype's discriminator value).
+- **Annotations** — `@JSON` (type-level; elements `naming`, `omitNulls` default `true`, `strict` default `false`), `@JSONField` (per-member: `name`, `ignore`, `format`, `instant`, `readOnly`, `writeOnly`, `asString`, `omitEmpty`, `singleValueAsArray`), `@JSONCatchAll` (one `Map<String, Object>` bucket for unknown keys), `@JSONRaw` (one `String` member receiving the verbatim JSON text of the object being deserialized; deserialize-only, owns no wire key), `@JSONConstructor` (deserialization constructor for non-record classes), `@JSONBuilder` (static builder factory for immutable classes; see "Builder targets"), `@JSONTypeInfo` (`property` discriminator on a sealed interface) + `@JSONSubtype` (a subtype's discriminator value).
 - **Enums** — `NamingStrategy` (`IDENTITY`, `CAMEL_CASE`, `SNAKE_CASE`, `KEBAB_CASE`, `PASCAL_CASE`; applied at compile time) and `InstantFormat` (`ISO`, `EPOCH_SECONDS`, `EPOCH_MILLIS`).
 - **`JSONProcessor`** — the processor itself. It owns only round-level guards and a dispatch table; member discovery, validation, helper emission, and companion generation live in `org.lattejava.json.processor.*`.
 - **`JSONProcessingException`** — the runtime exception used by generated code and by the parser/writer.
@@ -51,15 +51,17 @@ The module `exports org.lattejava.json`, which contains:
 For a type `Foo`, the processor generates **`FooJSON`** (in `Foo`'s `.internal` subpackage) with this static API:
 
 ```java
-String  FooJSON.toJSON(Foo value)                          // → JSON String
-byte[]  FooJSON.toJSONBytes(Foo value)                     // → UTF-8 bytes
-String  FooJSON.toPrettyString(Foo value)                  // → JSON String, indented two spaces per level
-Foo     FooJSON.fromJSON(String json)                      // uses new JSONParser() (defaults)
-Foo     FooJSON.fromJSON(byte[] json)                      // uses new JSONParser() (defaults)
-Foo     FooJSON.fromJSON(String json, JSONParser parser)   // caller-supplied parser, e.g. non-default caps
-Foo     FooJSON.fromJSON(byte[] json, JSONParser parser)   // caller-supplied parser, e.g. non-default caps
-void    FooJSON.write(JSONWriter w, Foo value)             // shared-buffer path nested companions call
+String  FooJSON.toJSON(Foo value)                              // → JSON String
+byte[]  FooJSON.toJSONBytes(Foo value)                         // → UTF-8 bytes
+String  FooJSON.toPrettyString(Foo value)                      // → JSON String, indented two spaces per level
+Foo     FooJSON.fromJSON(String json)                          // uses JSONParserConfig.DEFAULT
+Foo     FooJSON.fromJSON(byte[] json)                          // uses JSONParserConfig.DEFAULT
+Foo     FooJSON.fromJSON(String json, JSONParserConfig config) // caller-supplied caps
+Foo     FooJSON.fromJSON(byte[] json, JSONParserConfig config) // caller-supplied caps
+void    FooJSON.write(JSONWriter w, Foo value)                 // shared-buffer path nested companions call
 ```
+
+**A declared key with the wrong JSON type is always an error.** `strict` and `@JSONCatchAll` govern keys the type does not declare; neither applies to a declared key whose value its member cannot read (`{"age":"x"}` for an `int`, an object for a `String`). `defaultArmInt.jte` and the integer-keyed `beginObject`/`beginArray` throw `Key [age] of type [Foo] cannot be read from a JSON string`. Don't route these into the catch-all: the member would sit at its default beside a same-named catch-all entry, and the companion would serialize that back as a duplicate-key document. A JSON `null` is not a mismatch for a reference-typed member.
 
 `FooJSON implements JSONObserver<Foo>`, so deserialization is observer-driven. Records, classes (via `@JSONConstructor` or bean accessors), and sealed `@JSONTypeInfo` hierarchies are all supported. Companions are rendered from JTE templates under `src/main/jte/*.jte`.
 
@@ -73,7 +75,11 @@ The runtime — `JSONParser`, `JSONParserConfig`, `DuplicateKeyPolicy`, `JSONWri
 
 Cross-package references run one way only: an internal helper may name a public one (`HelperEmitter` injects the `import <module>.json.X;` when the source references `X`), never the reverse. A public helper reaching into `<module>.internal` would pull an unexported type into the consumer's exported surface. For the same reason, javadoc on `JSONParserConfig`/`DuplicateKeyPolicy` must not `{@link}` internal runtime types.
 
-**Watch for same-name collisions in consumers.** A consumer that has its own class with a helper's simple name (e.g. `org.lattejava.jwt.JSONProcessingException` alongside the emitted `org.lattejava.jwt.internal.JSONProcessingException`) gets two unrelated types. Java resolves an unqualified name to the same-package one over a wildcard import, and because these are unchecked exceptions a wrong `catch` still compiles and silently never fires. Fully qualify at those sites. The build (`project.latte`) copies these sources into `build/classes/main/org/lattejava/json/internal/` so they ship as resources; at the consumer's compile time `HelperEmitter` reads them, rewrites the package to `<module>.internal`, and emits one copy into the consuming module. **Edit the canonical class in `src/main/java/org/lattejava/json/` — the build re-copies it into `.internal`. Never edit a generated `.internal` copy.**
+The build (`project.latte`) copies every helper source into `build/classes/main/org/lattejava/json/internal/` so they ship as resources; at the consumer's compile time `HelperEmitter` reads them, rewrites the package to `<module>.internal` or `<module>.json`, and emits one copy into the consuming module. `HelperEmitter.internalPackage(module)` / `publicPackage(module)` derive those two names and are also what `CompanionWriter` and `PolymorphicWriter` use for generated imports. **Edit the canonical class in `src/main/java/org/lattejava/json/` — the build re-copies it. Never edit a generated `.internal` copy.**
+
+**Watch for same-name collisions in consumers.** A consumer that has its own class with a helper's simple name (e.g. `org.lattejava.jwt.JSONProcessingException` alongside the emitted `org.lattejava.jwt.internal.JSONProcessingException`) gets two unrelated types. Java resolves an unqualified name to the same-package one over a wildcard import, and because these are unchecked exceptions a wrong `catch` still compiles and silently never fires. Fully qualify at those sites.
+
+**`JSONProcessingException` stays in `INTERNAL_HELPERS`.** Moving it to `PUBLIC_HELPERS` was considered and rejected: `exports` is per-package, so a consumer exporting `<module>.json` to name `JSONParserConfig` would publish the exception too. JWT already has `org.lattejava.jwt.JSONProcessingException extends JWTException`, so that would put two same-named exception types in one public API. Leaving it internal costs little: an application can catch `<module>.internal.JSONProcessingException` directly (an unexported package restricts other modules, not its own), and a library should wrap at its entry points regardless. If a consumer ever needs it public, give it its own exportable package rather than bundling it with the config types.
 
 ### Parser
 
@@ -85,26 +91,44 @@ Cross-package references run one way only: an internal helper may name a public 
 
 #### Parse-time defense
 
-Configured via {@code JSONParserConfig} (`JSONParserConfig.builder()...build()`, passed to `new JSONParser(config)`), or the `JSONParser()` / `JSONParser(int maxNestingDepth)` convenience constructors for the defaults:
+Configured via `JSONParserConfig` (`JSONParserConfig.builder()...build()`, passed to `new JSONParser(config)`); `JSONParserConfig.DEFAULT` and the no-arg `JSONParser()` carry the defaults. There is no `JSONParser(int)` — every cap goes through the config.
 
-- **`maxNestingDepth`** (default **64**) — object/array nesting depth, counted together, checked before recursing.
-- **`maxNumberLength`** (default **1000**) — digit-run length of a single JSON number (integer + fraction + exponent digits, sign excluded).
-- **`maxObjectMembers`** (default **1000**) — members in a single JSON object. A repeated key that `duplicateKeyPolicy` resolves without adding a new member does not count twice.
+- **`maxNestingDepth`** (default **64**) — object/array nesting depth, counted together, checked before recursing. The top-level object is level one, so a cap of `n` admits exactly `n` nested containers; `parse` starts at depth 1 for that reason.
+- **`maxNumberLength`** (default **1000**) — digit-run length of a single JSON number (integer + fraction + exponent digits, sign excluded). The exponent's value is held to the same number: `1e999999999` is ten digits, but `BigDecimal.toBigIntegerExact()` or `toPlainString()` on it materializes a billion.
+- **`maxObjectMembers`** (default **1000**) — members in a single JSON object. Every member counts, including a repeat of an earlier key and a key this observer does not recognize: the cap bounds parse work, not the size of the resulting object, and counting only distinct or only recognized keys would let `{"a":1,"a":1,…}` past any cap.
 - **`maxArrayElements`** (default **10000**) — elements in a single JSON array.
 - **`duplicateKeyPolicy`** (default **`KEEP_LAST`**) — `KEEP_FIRST` / `KEEP_LAST` / `REJECT` for a repeated JSON object member name; the earlier design's `allowDuplicateJSONKeys` boolean has been replaced by this three-way policy.
 
-`JSONParserConfig.Builder.build()` rejects any cap `<= 0` — a 0/negative cap would silently disable the defense. New caps should follow that pattern. `JSONParserConfig` and `DuplicateKeyPolicy` are both in `HelperEmitter.HELPERS`, so they get copied into a consumer's `.internal` package alongside `JSONParser` itself — any new class `JSONParser` references at runtime must be added there (and to `project.latte`'s `file.copy` `includePatterns` if its name doesn't already match `JSON.*`/`Any.*`/`Conversion.*`/`Numbers.*`/`Skip.*`).
+`JSONParserConfig.Builder.build()` rejects any cap `<= 0` — a 0/negative cap would silently disable the defense. New caps should follow that pattern. `JSONParserConfig` and `DuplicateKeyPolicy` are `HelperEmitter.PUBLIC_HELPERS`, so they land in the consumer's exportable `<module>.json`; any new class `JSONParser` references at runtime goes in `INTERNAL_HELPERS` instead (and in `project.latte`'s `file.copy` `includePatterns` if its name doesn't already match `JSON.*`/`Any.*`/`Conversion.*`/`DuplicateKeyPolicy.java`/`Numbers.*`/`Skip.*`).
 
-Generated companions accept an optional pre-configured parser: `FooJSON.fromJSON(bytes, parser)` / `FooJSON.fromJSON(json, parser)`, alongside the no-arg overloads that use `new JSONParser()`.
+`maxObjectMembers` and `duplicateKeyPolicy` are applied to **every** member of each object the parser walks, before the value is dispatched — a key the observer does not claim is still counted and still duplicate-checked. Content *nested inside* a skipped value is deliberately not counted: `skipValue` allocates nothing (no `String`, no `BigInteger`, no collection), so the resources `maxArrayElements`/`maxNumberLength`/`maxObjectMembers` bound are never consumed there, and `maxNestingDepth` — the one cap protecting the parser's own stack — *is* enforced in the skip path. Don't add per-depth counters to that scan.
+
+**The skip path enforces the full grammar.** `skipValue` recurses through `skipObject`/`skipArray`/`skipString` and rejects everything the parsing path rejects: missing colons, trailing commas, unknown escapes, unpaired surrogates, raw control characters. It is used for unclaimed keys on a lenient type and for the discarded duplicate under `KEEP_FIRST`, so whether a document is valid JSON never depends on which members an observer claims or which occurrence a policy keeps. The looser bracket-counting scans (`skipValueAt`, `skipContainerAt`) are only for `scanForDiscriminator`'s look-ahead, whose input is walked again by the real pass.
+
+Duplicate tracking is skipped entirely under `KEEP_LAST` (the default), where re-parsing over the top is the resolution, so the default configuration stays allocation-free on the unknown-key path. Known fields are tracked in a 64-bit mask, with an overflow `Set` for ordinal 64 and up.
+
+**A repeated `@JSONTypeInfo` discriminator key is rejected under every policy**, not just `REJECT`. `scanForDiscriminator` picks the subtype from the first occurrence before the body is walked, so `KEEP_LAST` cannot be honored without a second pass; accepting the document would leave the discriminator as the one key resolving to its *first* occurrence while every other key resolves to its last — exactly the cross-parser disagreement the policy exists to prevent. The check is a per-object-body boolean on the existing skip path, so it costs nothing and resets for each element of a polymorphic array.
+
+Generated companions accept an optional `JSONParserConfig`: `FooJSON.fromJSON(bytes, config)` / `FooJSON.fromJSON(json, config)`, alongside the no-arg overloads that use `JSONParserConfig.DEFAULT`. They take a config rather than a `JSONParser` deliberately — a config is immutable and safe to hold in a static field, whereas a parser holds per-parse cursor state, and an API that accepted one would invite callers to share it across threads.
 
 #### Raw object capture
 
 `JSONObserver.raw(byte[] src, int start, int end)` is a no-op `default` that `parseObjectBody` calls once per object with the span from its `{` through its `}`. Only companions with a `@JSONRaw` member override it (decoding through `Conversions.rawString`), so non-users pay one empty call and no allocation. Every object body — top level, nested, array element, and polymorphic subtype — routes through `parseObjectBody`, so all four get it.
 
+### Builder targets (`@JSONBuilder`)
+
+A class whose static factory carries `@JSONBuilder` is neither a bean nor a constructor class: `ClassMemberDiscovery.discoverProperties` turns each public fluent single-argument builder method into a `BeanProperty` (written through that method, read through the class's same-named accessor), so validation and codegen reuse the bean path (`ClassValidator.validateProperties`, the bean `Component` constructor). Only `finish()` differs, and it is a branch in `observerBody.jte` keyed on `CompanionView.builderFactory()`.
+
+Three rules are deliberate. **Every member method is called exactly once, with `null` for an absent key.** Calling only for present keys would let a builder default survive, so a value written with nulls omitted would read back different from what was written. **A builder method with no reader on the class is a compile error** unless marked `writeOnly` or `ignore`; silently treating it as deserialize-only drops fields from output without a diagnostic. **Builder exceptions propagate unwrapped**, because the point of the target is that the class's own validation and exception types apply to parsed input. A method marked `@JSONField(ignore = true)` is skipped in discovery, so it is never validated; an annotated method that is not a public fluent single-argument method is a compile error, so a member is never dropped silently.
+
+### Observers that own duplicate detection
+
+Under `KEEP_FIRST`/`REJECT` the parser tracks known keys in a bitmask and unknown keys in a `HashSet`. An observer that already stores every unknown key overrides `tracksUnknownKeys()`/`hasUnknownKey(String)` and the parser asks it instead, saving the second set per object. `AnyObjectObserver`, `JSONPlanMapObserver`, and every generated companion with a `@JSONCatchAll` do this. `JSONPlanMapObserver` compares converted keys, which is also what makes two spellings of one `UUID` map key a duplicate; the parser's own `String` comparison cannot see that.
+
 ### Thread-safety
 
 - **`JSONParser` is NOT thread-safe** — it holds per-parse cursor state. Create a new `JSONParser` per parse call (generated companions do exactly this).
-- **`JSONWriter` is thread-confined via a thread-local recycled buffer** (`acquire` → `write` → `finishString`/`finishBytes` → `release`). Buffers larger than 1 MB are not retained.
+- **`JSONWriter` is thread-confined via a thread-local recycled buffer** (`acquire` → `write` → `finishString`/`finishBytes` → `release`). Buffers larger than 1 MB are not retained. `finish*` releases; a write that throws before reaching it must call `release()` itself, as the generated `toJSON` methods do, or that thread's cached writer stays marked in use and every later `acquire` allocates.
 
 ### String-convertible members (`@JSONField(asString = true)`)
 
@@ -112,20 +136,20 @@ The supported-type list is closed. To bind a type outside it — a third-party t
 
 This is **opt-in and never inferred**: a single-`String` constructor is frequently not a parse constructor (`new Thread(String)`, `new Exception(String)`), so auto-detection would silently misbind. `TypeView.isStringConvertible()` is a purely structural predicate used by the templates; `AbstractValidator.validateStringConvertible` is the only place the opt-in is enforced. Don't move the annotation check into `TypeView` — that turns the whole thing into the auto-detection it exists to avoid.
 
-Validated at compile time: the type must not already be supported, must not be a collection (`asString` converts the member's own type, not its elements), and must declare whichever half the member's direction uses. The requirement is **per-direction**, because the generated code is: a `readOnly` member (or a getter-only bean property) emits no constructor call and needs only `toString()`; a `writeOnly` member emits no `toString()` call and needs only the constructor. `AbstractValidator.Direction` carries this, derived from `readOnly`/`writeOnly` for records and from accessor presence for beans. Constructor failures are wrapped by `Conversions.fromString` so they surface as `JSONProcessingException` like any other parse failure; `null` binds directly without invoking the constructor.
+Validated at compile time: the type must not already be supported, must not be a collection (`asString` converts the member's own type, not its elements), and must declare whichever half the member's direction uses. The requirement is **per-direction**, because the generated code is: a `readOnly` member (or a getter-only bean property) emits no constructor call and needs only `toString()`; a `writeOnly` member emits no `toString()` call and needs only the constructor. `AbstractValidator.Direction` carries this, derived from `readOnly`/`writeOnly` for records and from accessor presence for beans. Constructor failures are wrapped by `Conversions.fromString` so they surface as `JSONProcessingException` like any other parse failure; a JSON `null` binds directly without invoking the constructor. `Conversions.fromString` also rejects a `null` **return** for a non-`null` input: a constructor cannot do that, but a static factory routinely signals "unrecognized" that way, and binding it through would turn an invalid wire value into an absent one — for a field like a JWT `alg` the document would parse clean with nothing left to reject.
 
 The read half may instead be a **`public static T of(String)`** factory, for a type that cannot offer a constructor at all — an interface with an interning factory is the motivating case (`Algorithm.of("RS256")` returns a shared constant, and an interface can never satisfy `hasStringConstructor()`). The name `of` is fixed rather than configurable because two of the templates that emit this call (`planLeaf`, `planKeyReader`) receive only a type, never the member carrying the opt-in, so a per-member factory name has nowhere to travel. Fixing the name is not auto-detection: like the constructor half, it is only reached for a member that explicitly set `asString = true`.
 
 Note that an **interface must re-declare `toString()`** to satisfy the write half — the inherited `Object.toString()` is correctly rejected, and `@Override String toString();` in the interface both passes the check and documents that implementations owe a wire-form rendering.
 
+Known limitation: a **record's** compiler-generated `toString()` (`Foo[a=1, b=2]`) is indistinguishable from a hand-written one through the `Elements` API, so `hasDeclaredToString()` cannot reject it. The check does catch the inherited `Object.toString()`.
+
 ### Collection member policies
 
 - **`@JSONField(omitEmpty)`** — omit a `List`/`Set`/`Map` member entirely when it is empty, rather than writing `[]` or `{}`. `null` is still governed by `@JSON(omitNulls)`, so an absent member and an empty one serialize identically.
-- **`@JSONField(singleValueAsArray)`** — accept a bare JSON scalar where a `List`/`Set` is expected, reading it as a one-element collection (the JWT `aud` claim shape; Jackson calls this `ACCEPT_SINGLE_VALUE_AS_ARRAY`). **Deserialize-only** — serialization always writes an array, so a document read from the scalar form is written back as a one-element array. Restricted to `String`, enum, and `asString`-convertible element types, because the scalar is read from a JSON string.
+- **`@JSONField(singleValueAsArray)`** — accept a bare JSON string where a `List`/`Set` is expected, reading it as a one-element collection (the JWT `aud` claim shape; Jackson calls this `ACCEPT_SINGLE_VALUE_AS_ARRAY`). **Deserialize-only** — serialization always writes an array, so a document read from the string form is written back as a one-element array. A number or boolean in that position is a type mismatch and throws. The element type must satisfy `isStringForm()` (`String`, enum, `UUID`, `java.time.*`), since the value arrives as a JSON string. That is the same predicate `isSupportedComponentType` uses, so anything passing this check also survives `validateCollectionTree`; a string-convertible element type can never reach here, because `asString` converts a member's own type and never its elements. The one-element collection is built as an `ArrayList`/`LinkedHashSet`, matching what the array path produces — returning `List.of` would make mutability depend on which wire form arrived.
 
 A wire form that varies **per instance** cannot be expressed by either attribute, or by any annotation: annotations are compile-time constants, and such a choice depends on runtime state. The JWT `aud` claim is exactly this case — whether it serializes as a string or an array is recorded per token — which is why that library keeps a hand-written serializer for its `JWT` type while using `@JSON` for `Header` and `JSONWebKey`.
-
-Known limitation: a **record's** compiler-generated `toString()` (`Foo[a=1, b=2]`) is indistinguishable from a hand-written one through the `Elements` API, so `hasDeclaredToString()` cannot reject it. The check does catch the inherited `Object.toString()`.
 
 ### Type mapping (dynamic / "Any" values)
 

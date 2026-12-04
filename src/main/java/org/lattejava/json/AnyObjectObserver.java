@@ -35,9 +35,19 @@ public final class AnyObjectObserver implements JSONObserver<Map<String, Object>
     return map;
   }
 
+  @Override
+  public boolean hasUnknownKey(String key) {
+    return map.containsKey(key);
+  }
+
   @Override public void integer(String key, long value)          { map.put(key, value); }
   @Override public void nullValue(String key)                    { map.put(key, null); }
   @Override public void object(String key, Object value)         { map.put(key, value); }
   @Override public void string(String key, String value)         { map.put(key, value); }
   @Override public void array(String key, Object value)          { map.put(key, value); }
+
+  @Override
+  public boolean tracksUnknownKeys() {
+    return true;
+  }
 }

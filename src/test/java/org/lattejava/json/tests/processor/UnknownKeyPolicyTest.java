@@ -158,4 +158,16 @@ public class UnknownKeyPolicyTest {
       assertEquals(sc.getMethod("age").invoke(parsed), 1);
     }
   }
+
+  @Test
+  public void strictReportsAWrongTypedKnownKeyAsAMismatchNotAnUnknownKey() throws Exception {
+    var r = ProcessorHarness.compile("strict");
+    assertTrue(r.success(), r.diagnostics().toString());
+    try (var loader = (URLClassLoader) r.loader()) {
+      Class<?> sj = loader.loadClass("demo.internal.StrictUserJSON");
+      var e = expectThrows(InvocationTargetException.class,
+          () -> sj.getMethod("fromJSON", String.class).invoke(null, "{\"name\":\"Z\",\"age\":\"old\"}"));
+      assertEquals(e.getCause().getMessage(), "Key [age] of type [StrictUser] cannot be read from a JSON string");
+    }
+  }
 }

@@ -101,6 +101,10 @@ public final class TypeView {
       return false;
     }
     Element element = ((javax.lang.model.type.DeclaredType) type).asElement();
+    // An abstract class can declare a public String constructor, but nothing can call it.
+    if (element.getModifiers().contains(javax.lang.model.element.Modifier.ABSTRACT)) {
+      return false;
+    }
     return javax.lang.model.util.ElementFilter.constructorsIn(element.getEnclosedElements()).stream()
         .anyMatch(c -> c.getModifiers().contains(javax.lang.model.element.Modifier.PUBLIC)
             && c.getParameters().size() == 1
