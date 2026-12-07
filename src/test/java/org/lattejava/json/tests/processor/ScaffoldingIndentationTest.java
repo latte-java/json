@@ -32,7 +32,7 @@ public class ScaffoldingIndentationTest {
     // Verify the indent of each observer method, switch and case arm.
     assertTrue(src.contains("\n  @Override public void string(String key, String value) {\n"),
         "string(...) observer must be at 2-space indent; companion was:\n" + src);
-    assertTrue(src.contains("\n    switch (key) {\n"),
+    assertTrue(src.contains("\n    switch (field) {\n"),
         "switch must be at 4-space indent; companion was:\n" + src);
     assertTrue(src.contains("\n  @Override public void nullValue(String key) {\n"),
         "non-first observer (nullValue) must be at 2-space indent; companion was:\n" + src);
