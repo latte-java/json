@@ -20,21 +20,27 @@ public class BigNumberCodegenTest {
         + extras.diagnostics());
   }
 
-  @Test
-  public void companionsGeneratedForAllExtras() {
-    for (String n : new String[]{"BagJSON", "IdsJSON", "TimesJSON"}) {
-      assertTrue(java.nio.file.Files.exists(
-          extras.outputDir().resolve("demo/internal/" + n + ".class")),
-          "expected generated companion [" + n + "]");
-    }
+  @Test(dataProvider = "companions")
+  public void companionsGeneratedForAllExtras(String companion) {
+    // Use case: Each annotated type in the fixture gets a compiled companion class.
+    assertTrue(java.nio.file.Files.exists(extras.outputDir().resolve("demo/internal/" + companion + ".class")),
+        "expected generated companion [" + companion + "]");
+  }
+
+  @DataProvider
+  public Object[][] companions() {
+    return new Object[][]{{"BagJSON"}, {"IdsJSON"}, {"TimesJSON"}};
   }
 
   @Test
   public void roundTripsBag() throws Exception {
+    // Use case: A big integer past the long range and a decimal bind to their exact values and are written back
+    // unchanged.
     try (var loader = (URLClassLoader) extras.loader()) {
       Class<?> bag  = loader.loadClass("demo.Bag");
       Class<?> bagJson = loader.loadClass("demo.internal.BagJSON");
-      String json = "{\"big\":99999999999999999999,\"money\":12.34}";
+      String json = """
+          {"big":99999999999999999999,"money":12.34}""";
       Object obj = bagJson.getMethod("fromJSON", String.class).invoke(null, json);
       assertEquals(bag.getMethod("big").invoke(obj), new java.math.BigInteger("99999999999999999999"));
       assertEquals(bag.getMethod("money").invoke(obj), new java.math.BigDecimal("12.34"));
@@ -44,11 +50,13 @@ public class BigNumberCodegenTest {
 
   @Test
   public void bigDecimalAcceptsIntegerJson() throws Exception {
+    // Use case: A JSON integer binds to both a big integer member and a big decimal member.
     try (var loader = (URLClassLoader) extras.loader()) {
       Class<?> bag  = loader.loadClass("demo.Bag");
       Class<?> bagJson = loader.loadClass("demo.internal.BagJSON");
       Object obj = bagJson.getMethod("fromJSON", String.class)
-          .invoke(null, "{\"big\":5,\"money\":7}");
+          .invoke(null, """
+              {"big":5,"money":7}""");
       assertEquals(bag.getMethod("big").invoke(obj), new java.math.BigInteger("5"));
       assertEquals(bag.getMethod("money").invoke(obj), new java.math.BigDecimal("7"));
     }
@@ -56,16 +64,14 @@ public class BigNumberCodegenTest {
 
   @Test
   public void bigIntegerRejectsFractionalJson() throws Exception {
+    // Use case: A JSON number with a fraction is rejected for a big integer member with an error naming the value.
     try (var loader = (URLClassLoader) extras.loader()) {
       Class<?> bagJson = loader.loadClass("demo.internal.BagJSON");
-      try {
-        bagJson.getMethod("fromJSON", String.class)
-            .invoke(null, "{\"big\":1.5,\"money\":2}");
-        fail("fractional JSON into BigInteger must throw");
-      } catch (java.lang.reflect.InvocationTargetException e) {
-        assertEquals(e.getCause().getClass().getSimpleName(), "JSONProcessingException",
-            "expected JSONProcessingException, got: " + e.getCause());
-      }
+      var e = expectThrows(InvocationTargetException.class,
+          () -> bagJson.getMethod("fromJSON", String.class).invoke(null, """
+              {"big":1.5,"money":2}"""));
+      assertEquals(e.getCause().getClass().getSimpleName(), "JSONProcessingException", e.getCause().toString());
+      assertEquals(e.getCause().getMessage(), "Value [1.5] is not an integer for [BigInteger]");
     }
   }
 }

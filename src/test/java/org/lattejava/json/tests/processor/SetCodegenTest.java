@@ -20,10 +20,12 @@ public class SetCodegenTest {
 
   @Test
   public void roundTripsSetsPreservingInsertionOrder() throws Exception {
+    // Use case: A set member binds to an insertion-ordered set and is written back in document order.
     try (var loader = (URLClassLoader) coll.loader()) {
       Class<?> sets = loader.loadClass("demo.Sets");
       Class<?> setsJson = loader.loadClass("demo.internal.SetsJSON");
-      String json = "{\"names\":[\"c\",\"a\",\"b\"],\"codes\":[3,1,2]}";
+      String json = """
+          {"names":["c","a","b"],"codes":[3,1,2]}""";
       Object o = setsJson.getMethod("fromJSON", String.class).invoke(null, json);
       Object names = sets.getMethod("names").invoke(o);
       assertTrue(names instanceof java.util.LinkedHashSet, "Set must be LinkedHashSet");
@@ -35,11 +37,13 @@ public class SetCodegenTest {
 
   @Test
   public void duplicateElementsCollapse() throws Exception {
+    // Use case: A repeated element in the document appears once in the parsed set.
     try (var loader = (URLClassLoader) coll.loader()) {
       Class<?> sets = loader.loadClass("demo.Sets");
       Class<?> setsJson = loader.loadClass("demo.internal.SetsJSON");
       Object o = setsJson.getMethod("fromJSON", String.class)
-          .invoke(null, "{\"names\":[\"a\",\"a\",\"b\"],\"codes\":[1,1]}");
+          .invoke(null, """
+              {"names":["a","a","b"],"codes":[1,1]}""");
       assertEquals(((java.util.Set<?>) sets.getMethod("names").invoke(o)).size(), 2);
     }
   }

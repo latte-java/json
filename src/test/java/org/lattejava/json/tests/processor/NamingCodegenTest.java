@@ -29,61 +29,72 @@ public class NamingCodegenTest {
 
   @Test
   public void snakeCaseKeys() throws Exception {
-    String json = "{\"user_name\":\"a\",\"pack_size\":3,\"http_status\":\"ok\"}";
+    // Use case: A snake-case type reads and writes its members under snake-case keys, acronyms included.
+    String json = """
+        {"user_name":"a","pack_size":3,"http_status":"ok"}""";
     assertEquals(roundTrip("demo.SnakeUser", "demo.internal.SnakeUserJSON", json), json);
   }
 
   @Test
   public void kebabCaseKeys() throws Exception {
-    String json = "{\"user-name\":\"a\"}";
+    // Use case: A kebab-case type reads and writes its members under kebab-case keys.
+    String json = """
+        {"user-name":"a"}""";
     assertEquals(roundTrip("demo.KebabUser", "demo.internal.KebabUserJSON", json), json);
   }
 
   @Test
   public void pascalCaseKeys() throws Exception {
-    String json = "{\"UserName\":\"a\"}";
+    // Use case: A Pascal-case type reads and writes its members under Pascal-case keys.
+    String json = """
+        {"UserName":"a"}""";
     assertEquals(roundTrip("demo.PascalUser", "demo.internal.PascalUserJSON", json), json);
   }
 
   @Test
   public void camelCaseAcronymKey() throws Exception {
-    String json = "{\"userId\":\"a\"}";
+    // Use case: A camel-case type title-cases an acronym in the wire key.
+    String json = """
+        {"userId":"a"}""";
     assertEquals(roundTrip("demo.CamelUser", "demo.internal.CamelUserJSON", json), json);
   }
 
   @Test
   public void identityUnchanged() throws Exception {
-    String json = "{\"userName\":\"a\"}";
+    // Use case: An identity type reads and writes its members under their Java names.
+    String json = """
+        {"userName":"a"}""";
     assertEquals(roundTrip("demo.IdentityUser", "demo.internal.IdentityUserJSON", json), json);
   }
 
   @Test
   public void renameOverridesStrategyAndEmptyNameFallsBack() throws Exception {
-    String json = "{\"user_name\":\"a\",\"X-Request-ID\":\"b\",\"fall_back\":\"c\"}";
+    // Use case: An explicit member name wins over the type's naming strategy, and an empty one falls back to the
+    // strategy.
+    String json = """
+        {"user_name":"a","X-Request-ID":"b","fall_back":"c"}""";
     assertEquals(roundTrip("demo.Renamed", "demo.internal.RenamedJSON", json), json);
   }
 
   @Test
   public void nestedTypeUsesItsOwnStrategy() throws Exception {
-    String json = "{\"outer_name\":\"o\",\"inner_thing\":{\"inner-field\":\"i\"}}";
+    // Use case: A nested type's keys follow its own naming strategy, whatever the enclosing type uses.
+    String json = """
+        {"outer_name":"o","inner_thing":{"inner-field":"i"}}""";
     assertEquals(roundTrip("demo.Outer", "demo.internal.OuterJSON", json), json);
   }
 
   @Test
   public void duplicateWireKeyRejected() throws Exception {
-    var r = ProcessorHarness.compile("badnaming");
-    assertFalse(r.success(), "duplicate wire key must fail compilation");
-    assertTrue(r.diagnostics().stream().anyMatch(d ->
-            d.contains("duplicate JSON key") && d.contains("[id]")),
-        "expected a duplicate-key error for [id], got: " + r.diagnostics());
+    // Use case: Two members that resolve to the same wire key are a compile error naming the key and both members.
+    ClassRejectionTest.assertFailsWith("badnaming", "duplicate JSON key [id] on members [first] and [second]");
   }
 
   @Test
   public void invalidWireKeyCharacterRejected() throws Exception {
-    var r = ProcessorHarness.compile("badnaming_badchar");
-    assertFalse(r.success(), "an invalid character in a JSON key must fail compilation");
-    assertTrue(r.diagnostics().stream().anyMatch(d ->
-            d.contains("invalid character") && d.contains("[value]")),
-        "expected an invalid-character error for [value], got: " + r.diagnostics());
+    // Use case: A wire key holding a character that needs escaping in JSON is a compile error naming the key and the
+    // member.
+    ClassRejectionTest.assertFailsWith("badnaming_badchar",
+        "JSON key [a\"b] for member [value] contains an invalid character (quote, backslash, or control character)");
   }
 }
