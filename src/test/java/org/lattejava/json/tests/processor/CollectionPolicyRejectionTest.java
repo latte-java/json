@@ -34,36 +34,44 @@ public class CollectionPolicyRejectionTest {
 
   @Test
   public void omitEmptyOnANonCollectionRejected() {
+    // Use case: Omit-empty on a member that is not a collection is a compile error naming the member.
     assertDiagnostic("notACollection", "omitEmpty", "List, Set, or Map");
   }
 
   @Test
   public void omitEmptyWithWriteOnlyRejected() {
-    // omitEmpty only affects serialization, which a writeOnly member never undergoes.
+    // Use case: Omit-empty on a write-only member is a compile error, since the member is never serialized.
     assertDiagnostic("emptyOnWriteOnly", "omitEmpty", "writeOnly");
   }
 
   @Test
   public void singleValueAsArrayOnAMapRejected() {
-    // A bare scalar can stand in for an array, but never for an object.
+    // Use case: Single-value-as-array on a map member is a compile error, since a scalar cannot stand in for an object.
     assertDiagnostic("scalarIntoMap", "singleValueAsArray", "List or Set");
   }
 
   @Test
   public void singleValueAsArrayWithReadOnlyRejected() {
-    // singleValueAsArray only affects deserialization, which a readOnly member never undergoes.
+    // Use case: Single-value-as-array on a read-only member is a compile error, since the member is never deserialized.
     assertDiagnostic("scalarOnReadOnly", "singleValueAsArray", "readOnly");
   }
 
   @Test
   public void singleValueAsArrayOnAnElementTypeWithNoScalarReadingRejected() {
-    // The scalar arrives as a JSON string, so the element must be readable from one. Integer is not.
+    // Use case: Single-value-as-array on a collection whose elements cannot be read from a JSON string is a compile
+    // error.
     assertDiagnostic("scalarIntoNumbers", "singleValueAsArray", "String, enum, UUID, or java.time");
   }
 
   @Test
   public void ignoreCombinedWithACollectionPolicyRejected() {
-    // An ignored member is never written or read, so any policy on it is dead configuration.
-    assertDiagnostic("ignoreWithPolicy", "ignore");
+    // Use case: Omit-empty on an ignored member is a compile error, since the member is never written.
+    assertDiagnostic("ignoreWithPolicy", "combines ignore with another attribute");
+  }
+
+  @Test
+  public void ignoreCombinedWithSingleValueAsArrayRejected() {
+    // Use case: Single-value-as-array on an ignored member is a compile error, since the member is never read.
+    assertDiagnostic("ignoreWithScalar", "combines ignore with another attribute");
   }
 }

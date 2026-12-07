@@ -12,6 +12,7 @@ import static org.testng.Assert.*;
 public class UnknownKeyPolicyTest {
   @Test
   public void lenientByDefaultDropsUnknownScalarKeys() throws Exception {
+    // Use case: A lenient type ignores unknown scalar keys and binds the declared ones.
     var r = ProcessorHarness.compile("simple");
     assertTrue(r.success(), r.diagnostics().toString());
     try (var loader = (URLClassLoader) r.loader()) {
@@ -34,6 +35,7 @@ public class UnknownKeyPolicyTest {
 
   @Test
   public void lenientSkipAcceptsValidLiteralsAndNumbers() throws Exception {
+    // Use case: Well-formed literals and numbers under unknown keys are skipped and the declared keys still bind.
     var r = ProcessorHarness.compile("simple");
     assertTrue(r.success(), r.diagnostics().toString());
     try (var loader = (URLClassLoader) r.loader()) {
@@ -57,45 +59,42 @@ public class UnknownKeyPolicyTest {
     }
   }
 
-  @Test
-  public void lenientSkipRejectsMalformedSkippedValues() throws Exception {
+  @Test(dataProvider = "malformedUnknownValues")
+  public void lenientSkipRejectsMalformedSkippedValues(String value) throws Exception {
+    // Use case: A malformed literal or number under an unknown key fails the parse even though the value would be
+    // skipped.
     var r = ProcessorHarness.compile("simple");
     assertTrue(r.success(), r.diagnostics().toString());
     try (var loader = (URLClassLoader) r.loader()) {
       Class<?> userJson = loader.loadClass("demo.internal.UserJSON");
-      // A skipped unknown value is held to the same literal/number grammar as a parsed one — the skip path
-      // no longer waves through malformed literals or numbers just because the key is unknown.
-      for (String json : new String[]{
-          """
-              {"name":"Z","junk":trXX,"age":1,"email":"z@z"}""",   // literal that is not [true]
-          """
-              {"name":"Z","junk":nul,"age":1,"email":"z@z"}""",     // truncated [null]
-          """
-              {"name":"Z","junk":1.2.3,"age":1,"email":"z@z"}""",   // number with a second [.]
-          """
-              {"name":"Z","junk":--5,"age":1,"email":"z@z"}""",     // doubled sign
-          """
-              {
-                "name": "Z",
-                "junk": 01,
-                "age": 1,
-                "email": "z@z"
-              }"""}) {   // leading zero
-        try {
-          userJson.getMethod("fromJSON", String.class).invoke(null, json);
-          fail("skip path must reject a malformed unknown value: " + json);
-        } catch (java.lang.reflect.InvocationTargetException e) {
-          Throwable cause = e.getCause();
-          assertNotNull(cause, "expected a cause for: " + json);
-          assertEquals(cause.getClass().getSimpleName(), "JSONProcessingException",
-              "malformed skipped value must surface as JSONProcessingException, got: " + cause + " for " + json);
-        }
-      }
+      String json = """
+          {
+            "name": "Z",
+            "junk": {{value}},
+            "age": 1,
+            "email": "z@z"
+          }""".replace("{{value}}", value);
+      var e = expectThrows(InvocationTargetException.class,
+          () -> userJson.getMethod("fromJSON", String.class).invoke(null, json));
+      assertEquals(e.getCause().getClass().getSimpleName(), "JSONProcessingException", e.getCause().toString());
     }
+  }
+
+  /** A value for an unknown key that is not valid JSON: a misspelled or truncated literal, or a malformed number. */
+  @DataProvider
+  public Object[][] malformedUnknownValues() {
+    return new Object[][]{
+        {"trXX"},
+        {"nul"},
+        {"1.2.3"},
+        {"--5"},
+        {"01"}
+    };
   }
 
   @Test
   public void lenientSkipsUnknownCompoundValues() throws Exception {
+    // Use case: Nested objects and arrays under unknown keys are skipped and the declared keys still bind.
     var r = ProcessorHarness.compile("simple");
     assertTrue(r.success(), r.diagnostics().toString());
     try (var loader = (URLClassLoader) r.loader()) {
@@ -127,6 +126,7 @@ public class UnknownKeyPolicyTest {
 
   @Test
   public void strictAcceptsExplicitNullForKnownNullableField() throws Exception {
+    // Use case: A strict type accepts an explicit null for a declared nullable member.
     var r = ProcessorHarness.compile("strict");
     assertTrue(r.success(), r.diagnostics().toString());
     try (var loader = (URLClassLoader) r.loader()) {
@@ -144,43 +144,39 @@ public class UnknownKeyPolicyTest {
     }
   }
 
-  @Test
-  public void strictRejectsUnknownCompoundKey() throws Exception {
+  @Test(dataProvider = "compoundValues")
+  public void strictRejectsUnknownCompoundKey(String value) throws Exception {
+    // Use case: A strict type rejects an unknown key holding an object or array with an error naming the key.
     var r = ProcessorHarness.compile("strict");
     assertTrue(r.success(), r.diagnostics().toString());
     try (var loader = (URLClassLoader) r.loader()) {
       Class<?> sj = loader.loadClass("demo.internal.StrictUserJSON");
-      for (String json : new String[]{
-          """
-              {
-                "name": "Z",
-                "age": 1,
-                "surprise": {"a": 1}
-              }""",
-          """
-              {
-                "name": "Z",
-                "age": 1,
-                "surprise": [1, 2]
-              }"""}) {
-        try {
-          sj.getMethod("fromJSON", String.class).invoke(null, json);
-          fail("strict mode must reject an unknown key holding a compound value: " + json);
-        } catch (java.lang.reflect.InvocationTargetException e) {
-          Throwable cause = e.getCause();
-          assertNotNull(cause, "expected a cause");
-          assertEquals(cause.getClass().getSimpleName(), "JSONProcessingException",
-              "strict unknown-compound-key must surface as JSONProcessingException, got: " + cause);
-          assertTrue(cause.getMessage().contains("Unknown JSON key")
-                  && cause.getMessage().contains("surprise"),
-              "message should name the unknown key; was: " + cause.getMessage());
-        }
-      }
+      String json = """
+          {
+            "name": "Z",
+            "age": 1,
+            "surprise": {{value}}
+          }""".replace("{{value}}", value);
+      var e = expectThrows(InvocationTargetException.class,
+          () -> sj.getMethod("fromJSON", String.class).invoke(null, json));
+      assertEquals(e.getCause().getClass().getSimpleName(), "JSONProcessingException", e.getCause().toString());
+      assertTrue(e.getCause().getMessage().contains("Unknown JSON key [surprise] for type [StrictUser]"), e.getCause().getMessage());
     }
+  }
+
+  /** An object and an array, each the value of a key a strict type does not declare. */
+  @DataProvider
+  public Object[][] compoundValues() {
+    return new Object[][]{
+        {"""
+            {"a": 1}"""},
+        {"[1, 2]"}
+    };
   }
 
   @Test
   public void strictRejectsUnknownKey() throws Exception {
+    // Use case: A strict type rejects an unknown scalar key with an error naming the key.
     var r = ProcessorHarness.compile("strict");
     assertTrue(r.success(), r.diagnostics().toString());
     try (var loader = (URLClassLoader) r.loader()) {
@@ -208,6 +204,7 @@ public class UnknownKeyPolicyTest {
 
   @Test
   public void strictAcceptsExactKeys() throws Exception {
+    // Use case: A strict type binds a document that holds exactly its declared keys.
     var r = ProcessorHarness.compile("strict");
     assertTrue(r.success(), r.diagnostics().toString());
     try (var loader = (URLClassLoader) r.loader()) {
@@ -226,6 +223,7 @@ public class UnknownKeyPolicyTest {
 
   @Test
   public void strictReportsAWrongTypedKnownKeyAsAMismatchNotAnUnknownKey() throws Exception {
+    // Use case: A strict type reports a declared key of the wrong JSON type as a type mismatch, not as an unknown key.
     var r = ProcessorHarness.compile("strict");
     assertTrue(r.success(), r.diagnostics().toString());
     try (var loader = (URLClassLoader) r.loader()) {

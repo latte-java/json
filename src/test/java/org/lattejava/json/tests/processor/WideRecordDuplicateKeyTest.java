@@ -62,6 +62,7 @@ public class WideRecordDuplicateKeyTest {
 
   @Test
   public void everyComponentBindsWithNoDuplicates() throws Throwable {
+    // Use case: A type wider than the duplicate-tracking bitmask binds every member when no key repeats.
     try (var loader = (URLClassLoader) wide.loader()) {
       Object parsed = parse(loader, document(null), config(loader, "REJECT"));
       Class<?> wideClass = loader.loadClass("demo.Wide");
@@ -73,24 +74,27 @@ public class WideRecordDuplicateKeyTest {
 
   @Test
   public void duplicateBelowTheMaskBoundaryRejected() throws Exception {
+    // Use case: A repeat of the last key the bitmask tracks is rejected under the reject policy.
     try (var loader = (URLClassLoader) wide.loader()) {
       Throwable thrown = expectThrows(Throwable.class, () -> parse(loader, document("f63"), config(loader, "REJECT")));
+      assertEquals(thrown.getClass().getSimpleName(), "JSONProcessingException");
       assertTrue(thrown.getMessage().contains("Duplicate JSON key [f63]"), thrown.getMessage());
     }
   }
 
   @Test
   public void duplicateAboveTheMaskBoundaryRejected() throws Exception {
-    // Ordinal 64 and up cannot fit the long mask and fall to the overflow set. Without it a repeat here would
-    // go unnoticed while the same repeat at ordinal 63 was caught.
+    // Use case: A repeat of a key past the bitmask is tracked by name and rejected under the reject policy.
     try (var loader = (URLClassLoader) wide.loader()) {
       Throwable thrown = expectThrows(Throwable.class, () -> parse(loader, document("f69"), config(loader, "REJECT")));
+      assertEquals(thrown.getClass().getSimpleName(), "JSONProcessingException");
       assertTrue(thrown.getMessage().contains("Duplicate JSON key [f69]"), thrown.getMessage());
     }
   }
 
   @Test
   public void keepFirstAboveTheMaskBoundaryKeepsTheEarlierValue() throws Throwable {
+    // Use case: Under keep-first a repeat of a key past the bitmask is discarded and the first value stands.
     try (var loader = (URLClassLoader) wide.loader()) {
       Object parsed = parse(loader, document("f69"), config(loader, "KEEP_FIRST"));
       assertEquals(loader.loadClass("demo.Wide").getMethod("f69").invoke(parsed), "69");
@@ -99,6 +103,7 @@ public class WideRecordDuplicateKeyTest {
 
   @Test
   public void keepLastAboveTheMaskBoundaryKeepsTheLaterValue() throws Throwable {
+    // Use case: Under keep-last a repeat of a key past the bitmask replaces the earlier value.
     try (var loader = (URLClassLoader) wide.loader()) {
       Object parsed = parse(loader, document("f69"), config(loader, "KEEP_LAST"));
       assertEquals(loader.loadClass("demo.Wide").getMethod("f69").invoke(parsed), "repeated");

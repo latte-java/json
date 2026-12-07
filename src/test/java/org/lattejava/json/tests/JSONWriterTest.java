@@ -13,6 +13,7 @@ import static org.testng.Assert.*;
 public class JSONWriterTest {
   @Test
   public void anyMemberNaturalShapes() {
+    // Use case: Dynamic values of every supported type are written in their natural JSON form.
     JSONWriter w = JSONWriter.acquire(true);
     w.beginObject();
     w.any("s", "x");
@@ -31,6 +32,7 @@ public class JSONWriterTest {
 
   @Test
   public void anyMemberNullOmittedWhenOmitNulls() {
+    // Use case: A null dynamic value is left out when the writer omits nulls.
     JSONWriter w = JSONWriter.acquire(true);
     w.beginObject();
     w.any("gone", null);
@@ -42,6 +44,7 @@ public class JSONWriterTest {
 
   @Test
   public void anyMemberRejectsUnsupportedType() {
+    // Use case: A dynamic value of an unsupported type fails the write.
     JSONWriter w = JSONWriter.acquire(true);
     w.beginObject();
     try {
@@ -56,6 +59,8 @@ public class JSONWriterTest {
 
   @Test
   public void arrayElementNullsAlwaysEmitted() {
+    // Use case: Null array elements are written even when the writer omits nulls, since dropping them would shift
+    // positions.
     JSONWriter w = JSONWriter.acquire(true);
     w.beginObject();
     w.key("a");
@@ -72,6 +77,7 @@ public class JSONWriterTest {
 
   @Test
   public void controlCharactersEscapeAsLowercaseHex() {
+    // Use case: Control characters with no short escape are written as lowercase hex escapes.
     JSONWriter w = JSONWriter.acquire(true);
     w.beginObject();
     w.string("c", "\u0001\u001F");
@@ -82,6 +88,7 @@ public class JSONWriterTest {
 
   @Test
   public void deeplyNestedFirstTrackingPastSixtyFourLevels() {
+    // Use case: Nesting deeper than the first-member bitmask holds still places separators correctly.
     JSONWriter w = JSONWriter.acquire(true);
     int levels = 70;
     w.beginObject();
@@ -103,6 +110,7 @@ public class JSONWriterTest {
 
   @Test
   public void emptyContainers() {
+    // Use case: Empty objects and arrays are written with nothing between their brackets.
     JSONWriter w = JSONWriter.acquire(true);
     w.beginObject();
     w.endObject();
@@ -123,6 +131,7 @@ public class JSONWriterTest {
 
   @Test
   public void escapingNamedAndQuoteBackslash() {
+    // Use case: Quotes, backslashes and the named control characters are written with their short escapes.
     JSONWriter w = JSONWriter.acquire(true);
     w.beginObject();
     w.string("s", "a\"b\\c\bd\fe\nf\rg\th");
@@ -133,6 +142,7 @@ public class JSONWriterTest {
 
   @Test
   public void finishBytesMatchesFinishString() {
+    // Use case: The byte output is the UTF-8 encoding of the string output for the same writes.
     JSONWriter w = JSONWriter.acquire(true);
     w.beginObject();
     w.string("s", "héllo 🚀");
@@ -149,6 +159,7 @@ public class JSONWriterTest {
 
   @Test
   public void integerEdgeCases() {
+    // Use case: The extreme, zero and negative long values are written as exact integers.
     JSONWriter w = JSONWriter.acquire(true);
     w.beginObject();
     w.integer("min", Long.MIN_VALUE);
@@ -163,6 +174,7 @@ public class JSONWriterTest {
 
   @Test
   public void keyedNullsFollowOmitNulls() {
+    // Use case: A null member is dropped by a writer that omits nulls and written as null by one that keeps them.
     JSONWriter omitting = JSONWriter.acquire(true);
     omitting.beginObject();
     omitting.string("gone", null);
@@ -183,6 +195,8 @@ public class JSONWriterTest {
 
   @Test
   public void largeOutputGrowsAndSubsequentWriterStillWorks() {
+    // Use case: Output larger than the cached buffer is written in full, and the next writer acquired on the thread
+    // still works.
     JSONWriter w = JSONWriter.acquire(true);
     w.beginObject();
     w.key("a");
@@ -208,6 +222,7 @@ public class JSONWriterTest {
 
   @Test
   public void nestedSharedWriter() {
+    // Use case: Nested objects and arrays written through one shared writer form a single well-formed document.
     JSONWriter w = JSONWriter.acquire(true);
     w.beginObject();
     w.string("name", "outer");
@@ -233,6 +248,7 @@ public class JSONWriterTest {
 
   @Test
   public void numbersAndBooleansAndDecimals() {
+    // Use case: Big integers, decimals, floating-point values and booleans are written as bare JSON literals.
     JSONWriter w = JSONWriter.acquire(false);
     w.beginObject();
     w.bigInteger("b", new BigInteger("99999999999999999999"));
@@ -250,6 +266,7 @@ public class JSONWriterTest {
 
   @Test
   public void prettyDeepNestingPastSixtyFourLevels() {
+    // Use case: Pretty output indents correctly at nesting deeper than the first-member bitmask holds.
     JSONWriter w = JSONWriter.acquire(true, true);
     int levels = 70;
     w.beginObject();
@@ -269,6 +286,7 @@ public class JSONWriterTest {
 
   @Test
   public void prettyEmptyContainersStayInline() {
+    // Use case: Pretty output keeps empty objects and arrays on one line.
     JSONWriter w = JSONWriter.acquire(true, true);
     w.beginObject();
     w.endObject();
@@ -292,6 +310,7 @@ public class JSONWriterTest {
 
   @Test
   public void prettyIndentsAnyMapsAndLists() {
+    // Use case: Pretty output indents dynamic maps and lists like any other structure.
     JSONWriter w = JSONWriter.acquire(true, true);
     w.beginObject();
     w.any("map", new LinkedHashMap<>(Map.of("inner", 1L)));
@@ -311,6 +330,7 @@ public class JSONWriterTest {
 
   @Test
   public void prettyIndentsNestedObjectsAndArraysWithTwoSpaces() {
+    // Use case: Pretty output indents each nesting level by two spaces.
     JSONWriter w = JSONWriter.acquire(true, true);
     w.beginObject();
     w.string("name", "outer");
@@ -347,6 +367,7 @@ public class JSONWriterTest {
 
   @Test
   public void prettyOmittedNullsLeaveNoDanglingSeparators() {
+    // Use case: Pretty output with nulls omitted leaves no stray separators or blank lines.
     JSONWriter w = JSONWriter.acquire(true, true);
     w.beginObject();
     w.string("gone", null);
@@ -367,6 +388,7 @@ public class JSONWriterTest {
 
   @Test
   public void doubleFormattingMatchesBigDecimalPlainString() {
+    // Use case: A finite double is written in plain decimal notation, never scientific.
     double[] values = {0.0, -0.0, 1.0, -1.0, 0.1, 0.25, 2.5, 1234.5678, -987.125, 1e-3, 9999999.0,
         1e7, 1e20, 4.9e-324, 1.7976931348623157e308, 0.001003009027081244, 1.0 / 3.0};
     for (double d : values) {
@@ -382,6 +404,8 @@ public class JSONWriterTest {
 
   @Test
   public void doubleNonFiniteRejected() {
+    // Use case: A non-finite double fails the write, and once released the same cached writer is handed to the next
+    // acquire.
     for (double d : new double[]{Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY}) {
       JSONWriter w = JSONWriter.acquire(true);
       w.beginObject();
@@ -398,6 +422,7 @@ public class JSONWriterTest {
 
   @Test
   public void instantMatchesToString() {
+    // Use case: An instant is written as its ISO-8601 string.
     List<Instant> values = new ArrayList<>(List.of(
         Instant.EPOCH,
         Instant.parse("2026-06-12T08:30:00Z"),
@@ -429,6 +454,7 @@ public class JSONWriterTest {
 
   @Test
   public void uuidMatchesToString() {
+    // Use case: A UUID is written as its canonical string.
     List<UUID> values = List.of(
         new UUID(0L, 0L),
         new UUID(-1L, -1L),
@@ -447,6 +473,7 @@ public class JSONWriterTest {
 
   @Test
   public void unicodeTwoThreeFourByteAndUnpairedSurrogate() {
+    // Use case: Multi-byte characters are written as UTF-8 and an unpaired surrogate is replaced.
     JSONWriter w = JSONWriter.acquire(true);
     w.beginObject();
     w.string("two", "é");
