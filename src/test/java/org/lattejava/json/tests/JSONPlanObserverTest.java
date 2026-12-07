@@ -31,7 +31,8 @@ public class JSONPlanObserverTest {
 
   @Test
   public void aConvertedKeyWrittenTwoWaysIsADuplicate() {
-    // The two keys differ as text and are one UUID, so the parser's own String comparison cannot see the repeat.
+    // Use case: Two spellings that convert to one map key are a duplicate, resolved or rejected according to the
+    // policy.
     var plan = JSONPlan.map(UUID::fromString, UUID::toString, stringLeaf());
     String json = """
         {
@@ -40,10 +41,12 @@ public class JSONPlanObserverTest {
         }""";
     UUID id = UUID.fromString("0000000a-0000-0000-0000-000000000000");
 
+    // The reject policy refuses the second spelling.
     var reject = new JSONParser(JSONParserConfig.builder().duplicateKeyPolicy(DuplicateKeyPolicy.REJECT).build());
     var e = expectThrows(JSONProcessingException.class, () -> reject.parse(json, new JSONPlanMapObserver<>(plan)));
     assertTrue(e.getMessage().contains("Duplicate JSON key [0000000a-0000-0000-0000-000000000000]"), e.getMessage());
 
+    // Keep-first and the default keep-last each resolve to one entry.
     var keepFirst = new JSONParser(JSONParserConfig.builder().duplicateKeyPolicy(DuplicateKeyPolicy.KEEP_FIRST).build());
     assertEquals(keepFirst.parse(json, new JSONPlanMapObserver<>(plan)), Map.of(id, "first"));
     assertEquals(new JSONParser().parse(json, new JSONPlanMapObserver<>(plan)), Map.of(id, "second"));
@@ -51,6 +54,7 @@ public class JSONPlanObserverTest {
 
   @Test
   public void readsMapOfListOfInts() {
+    // Use case: A map of integer lists is read into the planned shape, including an empty list.
     var plan = JSONPlan.map(k -> k, k -> k, JSONPlan.list(intLeaf()));
     Map<String, List<Integer>> v = new JSONParser().parse("""
         {
@@ -64,6 +68,7 @@ public class JSONPlanObserverTest {
 
   @Test
   public void readsMapOfMapOfStrings() {
+    // Use case: A map nested in a map is read into nested maps.
     var plan = JSONPlan.map(k -> k, k -> k, JSONPlan.map(k -> k, k -> k, stringLeaf()));
     Map<String, Map<String, String>> v =
         new JSONParser().parse("""
@@ -76,6 +81,7 @@ public class JSONPlanObserverTest {
 
   @Test
   public void readsSetNodeIntoLinkedHashSet() {
+    // Use case: A set node is read into a set that keeps document order.
     var plan = JSONPlan.map(k -> k, k -> k, JSONPlan.set(stringLeaf()));
     Map<String, Set<String>> v = new JSONParser().parse("""
         {
@@ -87,6 +93,7 @@ public class JSONPlanObserverTest {
 
   @Test
   public void readsObjectLeafThroughItsObserver() {
+    // Use case: An object leaf is read through the observer its plan supplies.
     JSONPlan.Node<Map<String, Object>> leaf =
         JSONPlan.object("demo.Fake", AnyObjectObserver::new, (w, v) -> { w.beginObject(); w.endObject(); });
     var plan = JSONPlan.map(k -> k, k -> k, JSONPlan.list(leaf));
@@ -102,6 +109,7 @@ public class JSONPlanObserverTest {
 
   @Test
   public void keyReaderAppliedAtEveryLevel() {
+    // Use case: Each map level converts its keys with its own key reader.
     var plan = JSONPlan.map(k -> "outer:" + k, k -> k,
         JSONPlan.map(k -> "inner:" + k, k -> k, intLeaf()));
     Map<String, Map<String, Integer>> v =
@@ -114,6 +122,7 @@ public class JSONPlanObserverTest {
 
   @Test
   public void nullValuesLand() {
+    // Use case: A null element and a null map value are kept as nulls.
     var plan = JSONPlan.map(k -> k, k -> k, JSONPlan.list(intLeaf()));
     Map<String, List<Integer>> v =
         new JSONParser().parse("""
@@ -127,32 +136,29 @@ public class JSONPlanObserverTest {
 
   @Test
   public void scalarWhereArrayExpectedThrows() {
+    // Use case: A scalar where the plan expects an array fails the parse with an error naming the JSON kind found and
+    // the type expected.
     var plan = JSONPlan.map(k -> k, k -> k, JSONPlan.list(intLeaf()));
-    try {
-      new JSONParser().parse("""
-          {"a":5}""", new JSONPlanMapObserver<>(plan));
-      fail("expected JSONProcessingException");
-    } catch (JSONProcessingException expected) {
-      assertTrue(expected.getMessage().contains("[List<java.lang.Integer>]"), expected.getMessage());
-    }
+    var e = expectThrows(JSONProcessingException.class, () -> new JSONParser().parse("""
+        {"a":5}""", new JSONPlanMapObserver<>(plan)));
+    assertEquals(e.getMessage(), "unexpected JSON number for Map value type [List<java.lang.Integer>]");
   }
 
   @Test
   public void arrayWhereScalarExpectedThrows() {
+    // Use case: An array where the plan expects a scalar fails the parse with an error naming the JSON kind found and
+    // the type expected.
     var plan = JSONPlan.map(k -> k, k -> k, intLeaf());
-    try {
-      new JSONParser().parse("""
-          {
-            "a": [1]
-          }""", new JSONPlanMapObserver<>(plan));
-      fail("expected JSONProcessingException");
-    } catch (JSONProcessingException expected) {
-      assertTrue(expected.getMessage().contains("[java.lang.Integer]"), expected.getMessage());
-    }
+    var e = expectThrows(JSONProcessingException.class, () -> new JSONParser().parse("""
+        {
+          "a": [1]
+        }""", new JSONPlanMapObserver<>(plan)));
+    assertEquals(e.getMessage(), "unexpected JSON array for Map value type [java.lang.Integer]");
   }
 
   @Test
   public void readsNestedArraysThroughArrayObserver() {
+    // Use case: Arrays nested in arrays are read into nested lists.
     var plan = JSONPlan.map(k -> k, k -> k, JSONPlan.list(JSONPlan.list(intLeaf())));
     Map<String, List<List<Integer>>> v =
         new JSONParser().parse("""
@@ -167,29 +173,25 @@ public class JSONPlanObserverTest {
 
   @Test
   public void wrongScalarKindInArrayThrows() {
+    // Use case: An array element of the wrong scalar type fails the parse with an error naming the JSON kind found and
+    // the type expected.
     var plan = JSONPlan.map(k -> k, k -> k, JSONPlan.list(intLeaf()));
-    try {
-      new JSONParser().parse("""
-          {
-            "a": ["x"]
-          }""", new JSONPlanMapObserver<>(plan));
-      fail("expected JSONProcessingException");
-    } catch (JSONProcessingException expected) {
-      assertTrue(expected.getMessage().contains("element type [java.lang.Integer]"), expected.getMessage());
-    }
+    var e = expectThrows(JSONProcessingException.class, () -> new JSONParser().parse("""
+        {
+          "a": ["x"]
+        }""", new JSONPlanMapObserver<>(plan)));
+    assertEquals(e.getMessage(), "unexpected JSON string for element type [java.lang.Integer]");
   }
 
   @Test
   public void scalarWhereNestedArrayExpectedThrows() {
+    // Use case: A scalar where the plan expects a nested array fails the parse with an error naming the JSON kind found
+    // and the type expected.
     var plan = JSONPlan.map(k -> k, k -> k, JSONPlan.list(JSONPlan.list(intLeaf())));
-    try {
-      new JSONParser().parse("""
-          {
-            "a": [1]
-          }""", new JSONPlanMapObserver<>(plan));
-      fail("expected JSONProcessingException");
-    } catch (JSONProcessingException expected) {
-      assertTrue(expected.getMessage().contains("element type [List<java.lang.Integer>]"), expected.getMessage());
-    }
+    var e = expectThrows(JSONProcessingException.class, () -> new JSONParser().parse("""
+        {
+          "a": [1]
+        }""", new JSONPlanMapObserver<>(plan)));
+    assertEquals(e.getMessage(), "unexpected JSON number for element type [List<java.lang.Integer>]");
   }
 }

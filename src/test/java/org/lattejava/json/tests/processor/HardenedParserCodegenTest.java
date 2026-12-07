@@ -75,6 +75,7 @@ public class HardenedParserCodegenTest {
 
   @Test
   public void injectedConfigRejectsDuplicateTypedField() throws Exception {
+    // Use case: A companion given the reject policy refuses a repeated declared key.
     try (var loader = (URLClassLoader) simple.loader()) {
       assertParseFails(loader, """
           {
@@ -89,6 +90,7 @@ public class HardenedParserCodegenTest {
 
   @Test
   public void injectedConfigAppliesKeepFirstToTypedField() throws Throwable {
+    // Use case: A companion given the keep-first policy binds the first value of a repeated declared key.
     try (var loader = (URLClassLoader) simple.loader()) {
       Object user = parse(loader, """
           {
@@ -104,6 +106,7 @@ public class HardenedParserCodegenTest {
 
   @Test
   public void injectedConfigEnforcesMaxNumberLengthOnTypedField() throws Exception {
+    // Use case: A companion given a number length cap rejects a longer number on a declared member.
     try (var loader = (URLClassLoader) simple.loader()) {
       assertParseFails(loader, """
           {
@@ -117,8 +120,8 @@ public class HardenedParserCodegenTest {
 
   @Test
   public void capsApplyToKeysTheCompanionDoesNotKnow() throws Exception {
-    // demo.User has no @JSONCatchAll and is not strict, so dispatchUnknown() is false and unknown keys take the
-    // skip branch. Counting only recognized members would exempt the attacker-controlled part of the document.
+    // Use case: Keys the companion does not declare count toward the member cap, so a document padded with unknown keys
+    // is rejected.
     try (var loader = (URLClassLoader) simple.loader()) {
       StringBuilder json = new StringBuilder("""
           {"name":"Alice","age":30,"email":"a@x.io\"""");
@@ -132,8 +135,7 @@ public class HardenedParserCodegenTest {
 
   @Test
   public void duplicateRejectionAppliesToKeysTheCompanionDoesNotKnow() throws Exception {
-    // REJECT exists so two systems cannot disagree about which occurrence wins. A key this companion ignores
-    // may be modelled by a peer, so skipping the check here would leave that disagreement in place.
+    // Use case: A repeated key the companion does not declare is still refused under the reject policy.
     try (var loader = (URLClassLoader) simple.loader()) {
       assertParseFails(loader, """
           {
@@ -149,6 +151,7 @@ public class HardenedParserCodegenTest {
 
   @Test
   public void defaultFromJSONStillWorksWithoutAnExplicitConfig() throws Exception {
+    // Use case: The overload that takes no config parses a document under the default config.
     try (var loader = (URLClassLoader) simple.loader()) {
       byte[] json = """
           {

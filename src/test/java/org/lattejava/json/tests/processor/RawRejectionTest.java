@@ -18,46 +18,60 @@ public class RawRejectionTest {
         "expected " + Arrays.toString(needles) + ", got: " + r.diagnostics());
   }
 
-  @Test public void nonStringRejected() throws Exception {
-    assertFailsWith("badraw_type", "@JSONRaw member", "must be of type String", "[bad]");
+  @Test
+  public void nonStringRejected() throws Exception {
+    // Use case: A raw member that is not a string is a compile error naming the member and the type found.
+    assertFailsWith("badraw_type", "@JSONRaw member [bad] must be of type String but found [int]");
   }
 
-  @Test public void twoRawMembersRejected() throws Exception {
-    assertFailsWith("badraw_two", "at most one", "@JSONRaw");
+  @Test
+  public void twoRawMembersRejected() throws Exception {
+    // Use case: A type with more than one raw member is a compile error naming the type.
+    assertFailsWith("badraw_two", "type [demo.Two] declares [2] @JSONRaw members; at most one is allowed");
   }
 
-  @Test public void rawWithFieldRejected() throws Exception {
-    assertFailsWith("badraw_field", "cannot also be annotated @JSONField", "[m]");
+  @Test
+  public void rawWithFieldRejected() throws Exception {
+    // Use case: A raw member that also carries the member annotation is a compile error naming the member.
+    assertFailsWith("badraw_field", "@JSONRaw member [m] cannot also be annotated @JSONField");
   }
 
-  @Test public void rawWithCatchAllRejected() throws Exception {
-    assertFailsWith("badraw_catchall", "cannot also be annotated @JSONCatchAll", "[m]");
+  @Test
+  public void rawWithCatchAllRejected() throws Exception {
+    // Use case: A raw member that is also the catch-all is a compile error naming the member.
+    assertFailsWith("badraw_catchall", "@JSONRaw member [m] cannot also be annotated @JSONCatchAll");
   }
 
-  @Test public void beanRawWithoutWriterRejected() throws Exception {
-    assertFailsWith("badraw_nowriter", "@JSONRaw member", "no usable writer", "[raw]");
+  @Test
+  public void beanRawWithoutWriterRejected() throws Exception {
+    // Use case: A raw bean property the companion cannot write to is a compile error naming the member and the class.
+    assertFailsWith("badraw_nowriter", "@JSONRaw member [raw] on [demo.NoWriter] has no usable writer");
   }
 
-  // @JSONCatchAll on the backing field and @JSONRaw on the getter of the same bean property: the two annotations
-  // sit on different physical elements, so the conflict must still be caught rather than silently dropping the
-  // @JSONRaw and treating the property as a plain catch-all.
-  @Test public void beanSplitPlacementRejected() throws Exception {
-    assertFailsWith("badraw_beansplit", "cannot also be annotated @JSONCatchAll", "[extra]");
+  @Test
+  public void beanSplitPlacementRejected() throws Exception {
+    // Use case: A bean property with the catch-all marker on its field and the raw marker on its getter is still a
+    // compile error, so the raw marker is never dropped silently.
+    assertFailsWith("badraw_beansplit", "@JSONRaw member [extra] cannot also be annotated @JSONCatchAll");
   }
 
-  // ClassValidator.validateBean's raw branch, not AbstractValidator's: a bean @JSONRaw property whose type is not
-  // String must be rejected on the bean path too, not just for records/@JSONConstructor classes.
-  @Test public void beanNonStringRawRejected() throws Exception {
-    assertFailsWith("badraw_beantype", "@JSONRaw member", "[raw]", "must be of type String", "[int]");
+  @Test
+  public void beanNonStringRawRejected() throws Exception {
+    // Use case: A raw bean property that is not a string is a compile error naming the member and the type found, as it
+    // is for a record.
+    assertFailsWith("badraw_beantype", "@JSONRaw member [raw] must be of type String but found [int]");
   }
 
-  // Bean-path equivalent of rawWithFieldRejected: a bean property carrying both @JSONRaw and @JSONField.
-  @Test public void beanRawWithFieldRejected() throws Exception {
-    assertFailsWith("badraw_beanfield", "@JSONRaw member", "[raw]", "cannot also be annotated @JSONField");
+  @Test
+  public void beanRawWithFieldRejected() throws Exception {
+    // Use case: A raw bean property that also carries the member annotation is a compile error naming the member, as it
+    // is for a record.
+    assertFailsWith("badraw_beanfield", "@JSONRaw member [raw] cannot also be annotated @JSONField");
   }
 
-  // Bean-path equivalent of twoRawMembersRejected: a bean declaring two @JSONRaw properties.
-  @Test public void beanTwoRawMembersRejected() throws Exception {
-    assertFailsWith("badraw_beantwo", "[demo.BeanTwo]", "declares [2] @JSONRaw members", "at most one is allowed");
+  @Test
+  public void beanTwoRawMembersRejected() throws Exception {
+    // Use case: A bean with more than one raw property is a compile error naming the class, as it is for a record.
+    assertFailsWith("badraw_beantwo", "type [demo.BeanTwo] declares [2] @JSONRaw members; at most one is allowed");
   }
 }

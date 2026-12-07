@@ -15,29 +15,34 @@ public class ConversionsTest {
 
   @Test
   public void toEnumValid() {
+    // Use case: A string naming a constant converts to that constant.
     assertEquals(Conversions.toEnum(Color.class, "GREEN"), Color.GREEN);
   }
 
-  @Test(expectedExceptions = JSONProcessingException.class,
-        expectedExceptionsMessageRegExp = ".*\\[PURPLE\\].*\\[Color\\].*")
+  @Test
   public void toEnumInvalid() {
-    Conversions.toEnum(Color.class, "PURPLE");
+    // Use case: A string naming no constant is rejected with an error naming the value and the enum.
+    var e = expectThrows(JSONProcessingException.class, () -> Conversions.toEnum(Color.class, "PURPLE"));
+    assertEquals(e.getMessage(), "Value [PURPLE] is not a constant of enum [Color]");
   }
 
   @Test
   public void toUUIDValid() {
+    // Use case: A canonical UUID string converts to the matching UUID.
     var u = UUID.fromString("00000000-0000-0000-0000-000000000001");
     assertEquals(Conversions.toUUID("00000000-0000-0000-0000-000000000001"), u);
   }
 
-  @Test(expectedExceptions = JSONProcessingException.class,
-        expectedExceptionsMessageRegExp = ".*\\[not-a-uuid\\].*UUID.*")
+  @Test
   public void toUUIDInvalid() {
-    Conversions.toUUID("not-a-uuid");
+    // Use case: A string that is not a UUID is rejected with an error naming the value.
+    var e = expectThrows(JSONProcessingException.class, () -> Conversions.toUUID("not-a-uuid"));
+    assertEquals(e.getMessage(), "Value [not-a-uuid] is not a valid UUID");
   }
 
   @Test
   public void timeParsersValid() {
+    // Use case: Each java.time parser accepts the ISO form of its type and returns the matching value.
     assertEquals(Conversions.toInstant("2026-05-16T10:15:30Z"),
         Instant.parse("2026-05-16T10:15:30Z"));
     assertEquals(Conversions.toLocalDate("2026-05-16"), LocalDate.parse("2026-05-16"));
@@ -51,26 +56,94 @@ public class ConversionsTest {
     assertEquals(Conversions.toPeriod("P1Y2M3D"), Period.parse("P1Y2M3D"));
   }
 
-  @Test(expectedExceptions = JSONProcessingException.class,
-        expectedExceptionsMessageRegExp = ".*\\[nope\\].*Instant.*")
-  public void timeParserInvalidWraps() {
-    Conversions.toInstant("nope");
+  @Test(dataProvider = "timeParsers")
+  public void timeParserInvalidWraps(String type, Function<String, Object> parser) {
+    // Use case: Each java.time parser wraps a malformed value in the library's exception, naming the value and the
+    // type and keeping the original failure as the cause.
+    var e = expectThrows(JSONProcessingException.class, () -> parser.apply("nope"));
+    assertEquals(e.getMessage(), "Value [nope] is not a valid " + type);
+    assertTrue(e.getCause() instanceof DateTimeException, String.valueOf(e.getCause()));
+  }
+
+  /** The type name a parser reports, and the parser. */
+  @DataProvider
+  public Object[][] timeParsers() {
+    return new Object[][]{
+        {"Duration", (Function<String, Object>) Conversions::toDuration},
+        {"Instant", (Function<String, Object>) Conversions::toInstant},
+        {"LocalDate", (Function<String, Object>) Conversions::toLocalDate},
+        {"LocalDateTime", (Function<String, Object>) Conversions::toLocalDateTime},
+        {"OffsetDateTime", (Function<String, Object>) Conversions::toOffsetDateTime},
+        {"Period", (Function<String, Object>) Conversions::toPeriod},
+        {"ZonedDateTime", (Function<String, Object>) Conversions::toZonedDateTime}
+    };
   }
 
   @Test
   public void rawStringDecodesASCIISlice() {
-    byte[] src = "xx{\"a\":1}yy".getBytes(StandardCharsets.UTF_8);
-    assertEquals(Conversions.rawString(src, 2, 9), "{\"a\":1}");
+    // Use case: An ASCII slice of a larger buffer decodes to exactly the bytes inside the slice.
+    byte[] src = """
+        xx{"a":1}yy""".getBytes(StandardCharsets.UTF_8);
+    assertEquals(Conversions.rawString(src, 2, 9), """
+        {"a":1}""");
   }
 
   @Test
   public void rawStringDecodesMultiByteSlice() {
-    byte[] src = "{\"k\":\"é€漢\"}".getBytes(StandardCharsets.UTF_8);
-    assertEquals(Conversions.rawString(src, 0, src.length), "{\"k\":\"é€漢\"}");
+    // Use case: A slice holding multi-byte characters decodes as UTF-8.
+    String json = """
+        {"k":"é€漢"}""";
+    byte[] src = json.getBytes(StandardCharsets.UTF_8);
+    assertEquals(Conversions.rawString(src, 0, src.length), json);
   }
 
   @Test
   public void rawStringOfEmptySliceIsEmpty() {
+    // Use case: A zero-length slice decodes to the empty string.
     assertEquals(Conversions.rawString("{}".getBytes(StandardCharsets.UTF_8), 1, 1), "");
+  }
+
+  @Test
+  public void fromStringReturnsTheFactoryResult() {
+    // Use case: A string-convertible value is built by handing the string to the type's factory.
+    assertEquals(Conversions.fromString(StringBuilder::new, "StringBuilder", "abc").toString(), "abc");
+  }
+
+  @Test
+  public void fromStringWrapsAFactoryFailure() {
+    // Use case: A factory that throws is wrapped in the library's exception, naming the value and the type and keeping
+    // the original failure as the cause.
+    var e = expectThrows(JSONProcessingException.class,
+        () -> Conversions.fromString(Integer::valueOf, "Integer", "abc"));
+    assertEquals(e.getMessage(), "Value [abc] is not a valid [Integer]");
+    assertTrue(e.getCause() instanceof NumberFormatException, String.valueOf(e.getCause()));
+  }
+
+  @Test
+  public void fromStringRejectsANullFactoryResult() {
+    // Use case: A factory that returns null for a value is a failure, so an unrecognized value never binds as absent.
+    var e = expectThrows(JSONProcessingException.class,
+        () -> Conversions.fromString(value -> null, "Thing", "abc"));
+    assertEquals(e.getMessage(), "Value [abc] is not a valid [Thing]");
+    assertNull(e.getCause());
+  }
+
+  @Test(dataProvider = "epochSecondLimits")
+  public void toInstantOfEpochSecondAcceptsTheLimitAndRejectsOnePast(long limit, long over) {
+    // Use case: An epoch-second count at the edge of what an Instant holds converts, and one past it is rejected with
+    // an error naming the value.
+    assertEquals(Conversions.toInstantOfEpochSecond(limit).getEpochSecond(), limit);
+
+    var e = expectThrows(JSONProcessingException.class, () -> Conversions.toInstantOfEpochSecond(over));
+    assertEquals(e.getMessage(), "Value [" + over + "] is out of range for [Instant]");
+  }
+
+  /** An epoch-second count at one end of the {@code Instant} range, and the count one past that end. */
+  @DataProvider
+  public Object[][] epochSecondLimits() {
+    return new Object[][]{
+        {Instant.MAX.getEpochSecond(), Instant.MAX.getEpochSecond() + 1},
+        {Instant.MIN.getEpochSecond(), Instant.MIN.getEpochSecond() - 1}
+    };
   }
 }

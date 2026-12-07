@@ -54,6 +54,7 @@ public class CollectionPolicyCodegenTest {
 
   @Test
   public void omitEmptyDropsAnEmptyListAndMap() throws Exception {
+    // Use case: Empty collections marked omit-empty are left out of the written document.
     try (var loader = (URLClassLoader) collectionPolicy.loader()) {
       assertEquals(toJSON(loader, claims(loader, List.of(), Map.of(), "i")), """
           {"iss":"i"}""");
@@ -62,6 +63,7 @@ public class CollectionPolicyCodegenTest {
 
   @Test
   public void omitEmptyKeepsAPopulatedCollection() throws Exception {
+    // Use case: A populated collection marked omit-empty is written.
     try (var loader = (URLClassLoader) collectionPolicy.loader()) {
       assertEquals(toJSON(loader, claims(loader, List.of("a"), Map.of(), "i")), """
           {"aud":["a"],"iss":"i"}""");
@@ -70,7 +72,8 @@ public class CollectionPolicyCodegenTest {
 
   @Test
   public void omitEmptyLeavesNullHandlingToOmitNulls() throws Exception {
-    // omitNulls already drops a null collection; omitEmpty must not change that, so absent and empty match.
+    // Use case: A null collection marked omit-empty is still dropped by null omission, so absent and empty write the
+    // same.
     try (var loader = (URLClassLoader) collectionPolicy.loader()) {
       assertEquals(toJSON(loader, claims(loader, null, null, "i")), """
           {"iss":"i"}""");
@@ -79,7 +82,8 @@ public class CollectionPolicyCodegenTest {
 
   @Test
   public void omitEmptyAppliesToEverySupportedCollectionKind() throws Exception {
-    // omitEmpty is validated against isCollection(), which admits exactly these four member kinds.
+    // Use case: Omit-empty drops an empty list, set, typed map and dynamic map, and writes each one when it is
+    // populated.
     try (var loader = (URLClassLoader) collectionPolicy.loader()) {
       assertEquals(toJSON(loader, claims(loader, List.of(), Map.of(), Set.of(), Map.of(), "i")), """
           {"iss":"i"}""");
@@ -98,6 +102,7 @@ public class CollectionPolicyCodegenTest {
 
   @Test
   public void singleValueAsArrayReadsABareStringAsAOneElementList() throws Exception {
+    // Use case: A bare string where a list is expected is read as a one-element list.
     try (var loader = (URLClassLoader) collectionPolicy.loader()) {
       assertEquals(read(loader, fromJSON(loader, """
           {
@@ -109,6 +114,7 @@ public class CollectionPolicyCodegenTest {
 
   @Test
   public void singleValueAsArrayStillReadsAnArray() throws Exception {
+    // Use case: A member that accepts a bare string still reads an ordinary array.
     try (var loader = (URLClassLoader) collectionPolicy.loader()) {
       assertEquals(read(loader, fromJSON(loader, """
           {
@@ -121,7 +127,8 @@ public class CollectionPolicyCodegenTest {
 
   @Test
   public void singleValueAsArrayWritesBackAsAnArray() throws Exception {
-    // Deserialize-only, so the scalar form does not round-trip. Asserted so the asymmetry stays deliberate.
+    // Use case: A value read from the bare-string form is written back as an array, since the option only affects
+    // reading.
     try (var loader = (URLClassLoader) collectionPolicy.loader()) {
       assertEquals(toJSON(loader, fromJSON(loader, """
           {"aud":"one","iss":"i"}""")),
@@ -132,7 +139,7 @@ public class CollectionPolicyCodegenTest {
 
   @Test
   public void singleValueAsArrayYieldsTheSameMutableTypesTheArrayPathDoes() throws Exception {
-    // The array path builds an ArrayList/LinkedHashSet. List.of here would make mutability depend on wire form.
+    // Use case: A collection read from the bare-string form is mutable, as one read from an array is.
     try (var loader = (URLClassLoader) collectionPolicy.loader()) {
       Object fromScalar = fromJSON(loader, """
           {
@@ -165,8 +172,7 @@ public class CollectionPolicyCodegenTest {
 
   @Test(dataProvider = "nonStringScalars")
   public void singleValueAsArrayRejectsNonStringScalars(String member, String value, String shape) throws Exception {
-    // Only a JSON string has a one-element reading for these element types. A number or boolean is the wrong type
-    // for the member, and is rejected like any other mismatch rather than left unbound.
+    // Use case: A number or boolean where a bare string is accepted fails the parse as a type mismatch.
     try (var loader = (URLClassLoader) collectionPolicy.loader()) {
       var e = expectThrows(InvocationTargetException.class,
           () -> fromJSON(loader, """
@@ -179,25 +185,29 @@ public class CollectionPolicyCodegenTest {
     }
   }
 
-  @Test
-  public void singleValueAsArrayLeavesAJSONNullUnbound() throws Exception {
-    // null is the absence of a value, never a collection wrapping a null.
+  @Test(dataProvider = "singleValueMembers")
+  public void singleValueAsArrayLeavesAJSONNullUnbound(String member) throws Exception {
+    // Use case: A JSON null leaves the member null instead of producing a collection that holds null.
     try (var loader = (URLClassLoader) collectionPolicy.loader()) {
-      for (String member : List.of("aud", "roles", "ids")) {
-        Object parsed = fromJSON(loader, """
-            {
-              "{{member}}": null,
-              "iss": "i"
-            }""".replace("{{member}}", member));
-        assertNull(read(loader, parsed, member), member);
-      }
+      Object parsed = fromJSON(loader, """
+          {
+            "{{member}}": null,
+            "iss": "i"
+          }""".replace("{{member}}", member));
+      assertNull(read(loader, parsed, member));
     }
+  }
+
+  /** Each member that accepts a single value in place of an array. */
+  @DataProvider
+  public Object[][] singleValueMembers() {
+    return new Object[][]{{"aud"}, {"roles"}, {"ids"}};
   }
 
   @Test
   public void singleValueAsArrayAcceptsANonStringElementTypeReadFromAJSONString() throws Exception {
-    // The element only has to read from a JSON string, which is what isStringForm() covers: String, enum,
-    // UUID, java.time. Restricting to String and enum would reject UUID for no reason.
+    // Use case: A bare string is converted to the element type, so an element type other than String that reads from a
+    // string is accepted.
     try (var loader = (URLClassLoader) collectionPolicy.loader()) {
       Object parsed = fromJSON(loader, """
           {

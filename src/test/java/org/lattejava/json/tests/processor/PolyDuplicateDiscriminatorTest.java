@@ -55,6 +55,7 @@ public class PolyDuplicateDiscriminatorTest {
 
   @Test(dataProvider = "policies")
   public void repeatedDiscriminatorRejected(String policy) throws Exception {
+    // Use case: A repeated discriminator key is rejected under every duplicate-key policy.
     try (var loader = (URLClassLoader) poly.loader()) {
       String json = """
           {
@@ -67,14 +68,15 @@ public class PolyDuplicateDiscriminatorTest {
             }
           }""";
       Throwable thrown = expectThrows(Throwable.class, () -> parse(loader, json, policy));
+      assertEquals(thrown.getClass().getSimpleName(), "JSONProcessingException");
       assertTrue(thrown.getMessage().contains("Duplicate discriminator key [petType]"), thrown.getMessage());
     }
   }
 
   @Test(dataProvider = "policies")
   public void repeatedDiscriminatorRejectedEvenWhenBothOccurrencesAgree(String policy) throws Exception {
-    // Agreeing values still resolve to one occurrence and discard the other, which is the disagreement this
-    // rejection exists to remove; there is no reading under which the second occurrence is meaningful.
+    // Use case: A repeated discriminator is rejected under every policy even when both occurrences name the same
+    // subtype.
     try (var loader = (URLClassLoader) poly.loader()) {
       String json = """
           {
@@ -87,12 +89,14 @@ public class PolyDuplicateDiscriminatorTest {
             }
           }""";
       Throwable thrown = expectThrows(Throwable.class, () -> parse(loader, json, policy));
+      assertEquals(thrown.getClass().getSimpleName(), "JSONProcessingException");
       assertTrue(thrown.getMessage().contains("Duplicate discriminator key [petType]"), thrown.getMessage());
     }
   }
 
   @Test(dataProvider = "policies")
   public void singleDiscriminatorStillBinds(String policy) throws Throwable {
+    // Use case: A document with one discriminator binds to its subtype under every policy.
     try (var loader = (URLClassLoader) poly.loader()) {
       String json = """
           {
@@ -107,9 +111,57 @@ public class PolyDuplicateDiscriminatorTest {
     }
   }
 
+  @Test
+  public void subtypeMemberRepeatedIsRejectedUnderTheRejectPolicy() throws Exception {
+    // Use case: Under the reject policy a polymorphic subtype refuses a repeated key of its own.
+    try (var loader = (URLClassLoader) poly.loader()) {
+      String json = """
+          {
+            "name": "Sam",
+            "pet": {
+              "petType": "Dog",
+              "name": "Rex",
+              "name": "Max",
+              "packSize": 3
+            }
+          }""";
+      Throwable thrown = expectThrows(Throwable.class, () -> parse(loader, json, "REJECT"));
+      assertEquals(thrown.getClass().getSimpleName(), "JSONProcessingException");
+      assertTrue(thrown.getMessage().contains("Duplicate JSON key [name]"), thrown.getMessage());
+    }
+  }
+
+  @Test(dataProvider = "subtypeDuplicateResolutions")
+  public void subtypeMemberRepeatedResolvesByPolicy(String policy, String expected) throws Throwable {
+    // Use case: A repeated key inside a polymorphic subtype resolves to its first value under keep-first and its last
+    // under keep-last.
+    try (var loader = (URLClassLoader) poly.loader()) {
+      String json = """
+          {
+            "name": "Sam",
+            "pet": {
+              "petType": "Dog",
+              "name": "Rex",
+              "name": "Max",
+              "packSize": 3
+            }
+          }""";
+      assertEquals(parse(loader, json, policy).toString(), expected);
+    }
+  }
+
+  /** Policy, and the owner a repeated subtype key resolves to under it. */
+  @DataProvider
+  public Object[][] subtypeDuplicateResolutions() {
+    return new Object[][]{
+        {"KEEP_FIRST", "Owner[name=Sam, pet=Dog[name=Rex, packSize=3]]"},
+        {"KEEP_LAST", "Owner[name=Sam, pet=Dog[name=Max, packSize=3]]"}
+    };
+  }
+
   @Test(dataProvider = "policies")
   public void discriminatorRepeatedInASiblingObjectIsNotADuplicate(String policy) throws Throwable {
-    // The seen flag is per object body, so each element of a polymorphic list carries its own discriminator.
+    // Use case: Each element of a polymorphic list carries its own discriminator without being flagged as a duplicate.
     try (var loader = (URLClassLoader) poly.loader()) {
       Class<?> configClass = loader.loadClass("demo.poly.json.JSONParserConfig");
       Method fromJSON = loader.loadClass("demo.internal.KennelJSON").getMethod("fromJSON", String.class, configClass);
@@ -130,7 +182,8 @@ public class PolyDuplicateDiscriminatorTest {
             ]
           }""";
       Object parsed = fromJSON.invoke(null, json, config(loader, policy));
-      assertTrue(parsed.toString().contains("Rex") && parsed.toString().contains("Whiskers"), parsed.toString());
+      assertEquals(parsed.toString(),
+          "Kennel[name=Acme, pets=[Dog[name=Rex, packSize=3], Cat[name=Whiskers, lives=9]]]");
     }
   }
 }

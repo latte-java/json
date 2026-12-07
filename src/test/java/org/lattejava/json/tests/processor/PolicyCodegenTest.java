@@ -20,6 +20,7 @@ public class PolicyCodegenTest {
 
   @Test
   public void readOnlySerializedNotDeserialized() throws Exception {
+    // Use case: On parse a read-only or ignored member is left unset while write-only and ordinary members are bound.
     try (var loader = (URLClassLoader) policies.loader()) {
       Class<?> t = loader.loadClass("demo.Directions");
       Class<?> j = loader.loadClass("demo.internal.DirectionsJSON");
@@ -42,6 +43,7 @@ public class PolicyCodegenTest {
 
   @Test
   public void serializeOmitsWriteOnlyAndIgnored() throws Exception {
+    // Use case: On write a read-only member is included and write-only and ignored members are left out.
     try (var loader = (URLClassLoader) policies.loader()) {
       Class<?> t = loader.loadClass("demo.Directions");
       Class<?> j = loader.loadClass("demo.internal.DirectionsJSON");
@@ -55,6 +57,7 @@ public class PolicyCodegenTest {
 
   @Test
   public void readOnlyListSerializedNotDeserialized() throws Exception {
+    // Use case: A read-only collection member is written but never read from the document.
     try (var loader = (URLClassLoader) policies.loader()) {
       Class<?> t = loader.loadClass("demo.Directions");
       Class<?> j = loader.loadClass("demo.internal.DirectionsJSON");
@@ -74,6 +77,8 @@ public class PolicyCodegenTest {
 
   @Test
   public void formatRoundTripsCustomPatterns() throws Exception {
+    // Use case: Members with a custom date pattern or an epoch instant format read into the right values and write back
+    // unchanged.
     try (var loader = (URLClassLoader) policies.loader()) {
       Class<?> t = loader.loadClass("demo.Times");
       Class<?> j = loader.loadClass("demo.internal.TimesJSON");
@@ -89,6 +94,7 @@ public class PolicyCodegenTest {
 
   @Test
   public void epochInstantsAreJSONIntegers() throws Exception {
+    // Use case: Epoch-formatted instants are written as bare JSON integers.
     try (var loader = (URLClassLoader) policies.loader()) {
       Class<?> j = loader.loadClass("demo.internal.TimesJSON");
       Class<?> t = loader.loadClass("demo.Times");
@@ -96,14 +102,14 @@ public class PolicyCodegenTest {
               java.time.Instant.class, java.time.Instant.class)
           .newInstance(java.time.LocalDate.of(2026, 1, 1), java.time.LocalDateTime.of(2026, 1, 1, 0, 0, 0),
               java.time.Instant.ofEpochMilli(1000L), java.time.Instant.ofEpochSecond(2L));
-      String json = (String) j.getMethod("toJSON", t).invoke(null, o);
-      assertTrue(json.contains("\"millis\":1000"), "epoch millis must be a bare integer, got: " + json);
-      assertTrue(json.contains("\"seconds\":2"), "epoch seconds must be a bare integer, got: " + json);
+      assertEquals(j.getMethod("toJSON", t).invoke(null, o), """
+          {"date":"01/01/2026","stamp":"2026-01-01T00:00:00","millis":1000,"seconds":2}""");
     }
   }
 
   @Test
   public void formatOnInstantUsesZonedFormatter() throws Exception {
+    // Use case: A custom pattern on an instant member reads and writes in UTC.
     try (var loader = (URLClassLoader) policies.loader()) {
       Class<?> t = loader.loadClass("demo.Stamped");
       Class<?> j = loader.loadClass("demo.internal.StampedJSON");
@@ -129,8 +135,8 @@ public class PolicyCodegenTest {
 
   @Test(dataProvider = "invalidEpochSeconds")
   public void invalidEpochSecondsAreAParseFailure(String value, String message) throws Exception {
-    // Instant.ofEpochSecond throws DateTimeException past the Instant range, which an 18-digit integer reaches.
-    // Every failure on untrusted input surfaces as the one exception type callers catch.
+    // Use case: An epoch value outside the instant range or of the wrong JSON type fails the parse with the library's
+    // exception.
     try (var loader = (URLClassLoader) policies.loader()) {
       Class<?> j = loader.loadClass("demo.internal.TimesJSON");
       var e = expectThrows(InvocationTargetException.class,

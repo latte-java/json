@@ -14,6 +14,7 @@ import static org.testng.Assert.*;
 public class HelperEmissionTest {
   @Test
   public void helpersEmittedIntoModuleInternalAndCompile() throws Exception {
+    // Use case: Every internal helper is emitted into the module's internal package and compiles.
     var result = ProcessorHarness.compile("simple");
     assertTrue(result.success(),
         "fixture compile (with helper emission) must succeed; diagnostics: " + result.diagnostics());
@@ -28,6 +29,7 @@ public class HelperEmissionTest {
 
   @Test
   public void publicHelpersEmittedIntoModuleJSONPackage() throws Exception {
+    // Use case: Every public helper is emitted into the module's public package and not into the internal one.
     var result = ProcessorHarness.compile("simple");
     assertTrue(result.success(),
         "fixture compile (with helper emission) must succeed; diagnostics: " + result.diagnostics());
@@ -57,6 +59,7 @@ public class HelperEmissionTest {
 
   @Test
   public void emittedHelperHasRewrittenPackage() throws Exception {
+    // Use case: An emitted helper declares the consuming module's package in place of the library's.
     var result = ProcessorHarness.compile("simple");
     assertTrue(result.success(), result.diagnostics().toString());
     Path src = result.outputDir().resolve("demo/simple/internal/JSONParser.java");
@@ -71,7 +74,8 @@ public class HelperEmissionTest {
 
   @Test
   public void helpersEmittedOnlyOnce() throws Exception {
-    // simple fixture has two @JSON records; helpers must be emitted exactly once (no Filer dup error)
+    // Use case: A module with several annotated types gets one copy of each helper, so compilation does not fail on a
+    // duplicate.
     var result = ProcessorHarness.compile("simple");
     assertTrue(result.success(),
         "duplicate helper emission would surface as a Filer error; diagnostics: "

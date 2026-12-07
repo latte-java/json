@@ -4,36 +4,24 @@
  */
 package org.lattejava.json.tests.processor;
 
-import module java.base;
 import module org.testng;
-
-import static org.testng.Assert.*;
 
 public class CollectionRejectionTest {
   @Test
   public void nonStringFormMapKeyRejected() throws Exception {
-    var r = ProcessorHarness.compile("badcollections");
-    assertFalse(r.success());
-    assertTrue(r.diagnostics().stream().anyMatch(d ->
-            d.contains("Map key") && d.contains("m")),
-        "expected Map-key error for [m], got: " + r.diagnostics());
+    // Use case: A map keyed by a type with no string form is a compile error naming the member and the key type.
+    ClassRejectionTest.assertFailsWith("badcollections", "@JSON member [m] has an unsupported Map key type [java.lang.Integer]");
   }
 
   @Test
   public void rawCollectionRejected() throws Exception {
-    var r = ProcessorHarness.compile("badcollections");
-    assertFalse(r.success(), "raw collection member must fail compilation");
-    assertTrue(r.diagnostics().stream().anyMatch(d ->
-            d.contains("raw or wildcard") && d.contains("[raw]")),
-        "expected raw-collection error for [raw], got: " + r.diagnostics());
+    // Use case: A collection member declared without a type argument is a compile error naming the member.
+    ClassRejectionTest.assertFailsWith("badcollections", "@JSON member [raw] uses a raw or wildcard List which is not supported");
   }
 
   @Test
   public void wildcardCollectionRejected() throws Exception {
-    var r = ProcessorHarness.compile("badcollections");
-    assertFalse(r.success(), "unbounded-wildcard collection member must fail compilation");
-    assertTrue(r.diagnostics().stream().anyMatch(d ->
-            d.contains("element type") && d.contains("anySet")),
-        "expected unsupported-element error for [anySet], got: " + r.diagnostics());
+    // Use case: A collection member with an unbounded wildcard element is a compile error naming the member.
+    ClassRejectionTest.assertFailsWith("badcollections", "@JSON member [anySet] has an unsupported Set element type [?]");
   }
 }

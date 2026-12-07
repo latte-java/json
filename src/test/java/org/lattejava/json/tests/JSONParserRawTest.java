@@ -63,66 +63,99 @@ public class JSONParserRawTest {
 
   @Test
   public void flatObjectReportsWholeInput() {
-    assertEquals(spansOf("{\"a\":1}"), List.of("{\"a\":1}"));
+    // Use case: A flat document reports one raw span covering the whole object.
+    String json = """
+        {"a":1}""";
+    assertEquals(spansOf(json), List.of(json));
   }
 
   @Test
   public void interiorWhitespaceAndKeyOrderPreserved() {
-    assertEquals(spansOf("{ \"b\" : 2,  \"a\" : 1 }"), List.of("{ \"b\" : 2,  \"a\" : 1 }"));
+    // Use case: The raw span is the verbatim text, with interior whitespace and member order untouched.
+    String json = """
+        { "b" : 2,  "a" : 1 }""";
+    assertEquals(spansOf(json), List.of(json));
   }
 
   @Test
   public void surroundingWhitespaceExcluded() {
-    assertEquals(spansOf("  \n{\"a\":1}\t "), List.of("{\"a\":1}"));
+    // Use case: Whitespace before and after the object is left out of its raw span.
+    assertEquals(spansOf("""
+
+          {"a":1}\t\s
+        """), List.of("""
+        {"a":1}"""));
   }
 
   @Test
   public void emptyObjectReportsBraces() {
+    // Use case: An empty object reports a span holding just its braces.
     assertEquals(spansOf("{}"), List.of("{}"));
   }
 
   @Test
   public void nestedObjectsReportedInnerFirst() {
-    assertEquals(spansOf("{\"x\":{\"y\":1}}"), List.of("{\"y\":1}", "{\"x\":{\"y\":1}}"));
+    // Use case: A nested object reports its own span before the object that encloses it.
+    String json = """
+        {"x":{"y":1}}""";
+    assertEquals(spansOf(json), List.of("""
+        {"y":1}""", json));
   }
 
   @Test
   public void emptyNestedObjectReported() {
-    assertEquals(spansOf("{\"x\":{}}"), List.of("{}", "{\"x\":{}}"));
+    // Use case: An empty nested object reports its own span before the enclosing one.
+    String json = """
+        {"x":{}}""";
+    assertEquals(spansOf(json), List.of("{}", json));
   }
 
   @Test
   public void arrayElementObjectsEachReported() {
-    assertEquals(spansOf("{\"a\":[{\"i\":1},{\"i\":2}]}"),
-        List.of("{\"i\":1}", "{\"i\":2}", "{\"a\":[{\"i\":1},{\"i\":2}]}"));
+    // Use case: Each object inside an array reports its own span, in order, before the enclosing object.
+    String json = """
+        {"a":[{"i":1},{"i":2}]}""";
+    assertEquals(spansOf(json), List.of("""
+        {"i":1}""", """
+        {"i":2}""", json));
   }
 
   @Test
   public void spanIsByteAccurateAcrossMultiByteCharacters() {
-    // The span is byte offsets; a 3-byte character before the nested object must not shift it.
-    assertEquals(spansOf("{\"k\":\"é€漢\",\"x\":{\"y\":1}}"),
-        List.of("{\"y\":1}", "{\"k\":\"é€漢\",\"x\":{\"y\":1}}"));
+    // Use case: Span offsets count bytes, so a multi-byte character ahead of a nested object does not shift its span.
+    String json = """
+        {"k":"é€漢","x":{"y":1}}""";
+    assertEquals(spansOf(json), List.of("""
+        {"y":1}""", json));
   }
 
   @Test
   public void spanIsByteAccurateAcrossEscapedBraces() {
-    // Braces inside a string must not be mistaken for the object's own delimiters.
-    assertEquals(spansOf("{\"k\":\"a{b}c\\\"d\",\"x\":{\"y\":1}}"),
-        List.of("{\"y\":1}", "{\"k\":\"a{b}c\\\"d\",\"x\":{\"y\":1}}"));
+    // Use case: Braces and an escaped quote inside a string value are not taken for the object's own delimiters.
+    String json = """
+        {"k":"a{b}c\\"d","x":{"y":1}}""";
+    assertEquals(spansOf(json), List.of("""
+        {"y":1}""", json));
   }
 
   @Test
   public void byteOverloadReportsSameSpan() {
+    // Use case: The byte-array entry point reports the same span as the string one.
+    String json = """
+        {"a":1}""";
     List<String> spans = new ArrayList<>();
-    new JSONParser().parse("{\"a\":1}".getBytes(StandardCharsets.UTF_8), new Recorder(spans));
-    assertEquals(spans, List.of("{\"a\":1}"));
+    new JSONParser().parse(json.getBytes(StandardCharsets.UTF_8), new Recorder(spans));
+    assertEquals(spans, List.of(json));
   }
 
   @Test
   public void rawNotDeliveredWhenObjectParseFails() {
-    // The hook fires at an object's closing '}'; a value that fails partway through must never reach it.
+    // Use case: An object whose parse fails partway reports no raw span, since the span is delivered only at its
+    // closing brace.
     List<String> spans = new ArrayList<>();
-    expectThrows(JSONProcessingException.class, () -> new JSONParser().parse("{\"a\": bogus}", new Recorder(spans)));
+    var e = expectThrows(JSONProcessingException.class, () -> new JSONParser().parse("""
+        {"a": bogus}""", new Recorder(spans)));
+    assertEquals(e.getMessage(), "Unexpected character [b] at path [$.a] position [6]");
     assertTrue(spans.isEmpty(), "raw must not be delivered for an object whose parse failed");
   }
 }

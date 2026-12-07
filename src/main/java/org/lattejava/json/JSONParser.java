@@ -342,13 +342,16 @@ public final class JSONParser {
     }
     int code = 0;
     for (int i = 0; i < 4; i++) {
-      int c = src[pos++] & 0xFF;
+      // The position stays on the offending character until it is accepted, so an error points at it.
+      int c = src[pos] & 0xFF;
       int d;
       if (c >= '0' && c <= '9')      d = c - '0';
       else if (c >= 'a' && c <= 'f') d = 10 + (c - 'a');
       else if (c >= 'A' && c <= 'F') d = 10 + (c - 'A');
+      else if (c == '"')             throw error("Truncated \\u escape");
       else throw error("Invalid hex digit [" + (char) c + "] in \\u escape");
       code = (code << 4) | d;
+      pos++;
     }
     return code;
   }
@@ -910,12 +913,30 @@ public final class JSONParser {
       return (end < 0 || end > errorPos) ? -1 : end;
     }
     // Literal or number: scan the token.
+    int start = p;
     while (p < len) {
       byte b = src[p];
       if (b == ',' || b == '}' || b == ']' || isWhitespace(b)) break;
       p++;
     }
-    return p > errorPos ? -1 : p;
+    if (p > errorPos) return -1;
+
+    // A token ending exactly at the error is where the parser stopped. The error is inside it when the token is not
+    // a complete value, such as a number cut off after its decimal point; otherwise it belongs to what follows.
+    if (p == errorPos && !isCompleteScalar(start, p)) return -1;
+    return p;
+  }
+
+  /** Whether the literal or number token in {@code [start, end)} is complete. Everything before it parsed. */
+  private boolean isCompleteScalar(int start, int end) {
+    byte first = src[start];
+    if (first == '-' || (first >= '0' && first <= '9')) {
+      byte last = src[end - 1];
+      return last >= '0' && last <= '9';
+    }
+
+    String token = stringFrom(start, end);
+    return token.equals("true") || token.equals("false") || token.equals("null");
   }
 
   /** Decoded key text for path display; escapes are rare, so a tolerant inline decode suffices. */

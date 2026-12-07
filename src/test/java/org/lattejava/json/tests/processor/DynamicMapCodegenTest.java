@@ -20,6 +20,8 @@ public class DynamicMapCodegenTest {
 
   @Test
   public void capturesNaturalShapesAndRoundTrips() throws Exception {
+    // Use case: A dynamic map member reads values of every JSON shape as natural Java values and writes them back
+    // unchanged.
     try (var loader = (URLClassLoader) dyn.loader()) {
       Class<?> t = loader.loadClass("demo.Settings");
       Class<?> j = loader.loadClass("demo.internal.SettingsJSON");
@@ -41,6 +43,7 @@ public class DynamicMapCodegenTest {
 
   @Test
   public void preservesInsertionOrder() throws Exception {
+    // Use case: A dynamic map keeps its keys in document order.
     try (var loader = (URLClassLoader) dyn.loader()) {
       Class<?> t = loader.loadClass("demo.Settings");
       Class<?> j = loader.loadClass("demo.internal.SettingsJSON");
@@ -61,6 +64,7 @@ public class DynamicMapCodegenTest {
 
   @Test
   public void emptyDynamicMapRoundTrips() throws Exception {
+    // Use case: An empty object reads as an empty map and is written back as an empty object.
     try (var loader = (URLClassLoader) dyn.loader()) {
       Class<?> t = loader.loadClass("demo.Settings");
       Class<?> j = loader.loadClass("demo.internal.SettingsJSON");
@@ -74,6 +78,7 @@ public class DynamicMapCodegenTest {
 
   @Test
   public void omitNullsTrueDropsNullEntryOnSerialize() throws Exception {
+    // Use case: A null entry is captured on read and dropped on write when nulls are omitted.
     try (var loader = (URLClassLoader) dyn.loader()) {
       Class<?> t = loader.loadClass("demo.Settings");      // omitNulls defaults to true
       Class<?> j = loader.loadClass("demo.internal.SettingsJSON");
@@ -90,6 +95,7 @@ public class DynamicMapCodegenTest {
 
   @Test
   public void omitNullsFalseKeepsNullEntryAndNesting() throws Exception {
+    // Use case: With nulls kept, null entries in the map and inside a nested object survive the round trip.
     try (var loader = (URLClassLoader) dyn.loader()) {
       Class<?> t = loader.loadClass("demo.Keep");
       Class<?> j = loader.loadClass("demo.internal.KeepJSON");
@@ -103,6 +109,7 @@ public class DynamicMapCodegenTest {
 
   @Test
   public void wholeMapNullOmittedUnderOmitNullsTrue() throws Exception {
+    // Use case: An absent map member is null and is left out of the written document when nulls are omitted.
     try (var loader = (URLClassLoader) dyn.loader()) {
       Class<?> t = loader.loadClass("demo.Settings");      // omitNulls=true
       Class<?> j = loader.loadClass("demo.internal.SettingsJSON");
@@ -116,6 +123,7 @@ public class DynamicMapCodegenTest {
 
   @Test
   public void wholeMapNullWrittenUnderOmitNullsFalse() throws Exception {
+    // Use case: An absent map member is written as null when nulls are kept.
     try (var loader = (URLClassLoader) dyn.loader()) {
       Class<?> t = loader.loadClass("demo.Keep");          // omitNulls=false
       Class<?> j = loader.loadClass("demo.internal.KeepJSON");
@@ -127,6 +135,7 @@ public class DynamicMapCodegenTest {
 
   @Test
   public void usesNamingStrategyWireKey() throws Exception {
+    // Use case: A dynamic map member is read and written under the key its naming strategy produces.
     try (var loader = (URLClassLoader) dyn.loader()) {
       Class<?> t = loader.loadClass("demo.Snake");
       Class<?> j = loader.loadClass("demo.internal.SnakeJSON");
@@ -141,6 +150,8 @@ public class DynamicMapCodegenTest {
 
   @Test
   public void coexistsWithCatchAll() throws Exception {
+    // Use case: A declared dynamic map takes its own key and the catch-all takes the unknown keys, with no leak between
+    // them.
     try (var loader = (URLClassLoader) dyn.loader()) {
       Class<?> t = loader.loadClass("demo.Mixed");
       Class<?> j = loader.loadClass("demo.internal.MixedJSON");
@@ -160,6 +171,7 @@ public class DynamicMapCodegenTest {
 
   @Test
   public void scalarAtDynamicMapKeyIsRejected() throws Exception {
+    // Use case: A scalar at a dynamic map key fails the parse as a type mismatch, even on a lenient type.
     try (var loader = (URLClassLoader) dyn.loader()) {
       Class<?> t = loader.loadClass("demo.Settings");
       Class<?> j = loader.loadClass("demo.internal.SettingsJSON");
