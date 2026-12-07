@@ -173,5 +173,6 @@ Authoritative rules live in `.claude/rules/` (auto-loaded for `**/*.java`):
 
 - `code-conventions.md` — acronyms stay uppercase (`JSONProcessor`, not `JsonProcessor`), alphabetization defaults, in-class member order, prefer module imports
 - `error-messages.md` — wrap runtime values in `[brackets]` in exception messages, log lines, and `toString()` output (not single or double quotes)
+- `testing.md` (auto-loaded for `src/test/**/*.java`) — every test opens with a one-sentence `// Use case:` comment, JSON in tests is written as text blocks, and the checklist for when an annotation, parser behavior or generated API counts as fully tested
 
 Don't reintroduce title-cased acronyms or quoted error values — both are inconsistent with the existing code.
