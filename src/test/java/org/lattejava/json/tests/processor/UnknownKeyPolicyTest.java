@@ -41,7 +41,6 @@ public class UnknownKeyPolicyTest {
     try (var loader = (URLClassLoader) r.loader()) {
       Class<?> userClass = loader.loadClass("demo.User");
       Class<?> userJson  = loader.loadClass("demo.internal.UserJSON");
-      // f1..f4 are unknown and travel the skip path; well-formed literals and numbers must still skip cleanly.
       Object parsed = userJson.getMethod("fromJSON", String.class)
           .invoke(null, """
               {
@@ -181,24 +180,15 @@ public class UnknownKeyPolicyTest {
     assertTrue(r.success(), r.diagnostics().toString());
     try (var loader = (URLClassLoader) r.loader()) {
       Class<?> sj = loader.loadClass("demo.internal.StrictUserJSON");
-      try {
-        sj.getMethod("fromJSON", String.class)
-          .invoke(null, """
+      var e = expectThrows(InvocationTargetException.class,
+          () -> sj.getMethod("fromJSON", String.class).invoke(null, """
               {
                 "name": "Z",
                 "age": 1,
                 "surprise": true
-              }""");
-        fail("strict mode must reject an unknown key");
-      } catch (java.lang.reflect.InvocationTargetException e) {
-        Throwable cause = e.getCause();
-        assertNotNull(cause, "expected a cause");
-        assertEquals(cause.getClass().getSimpleName(), "JSONProcessingException",
-            "strict unknown-key must surface as JSONProcessingException, got: " + cause);
-        assertTrue(cause.getMessage().contains("Unknown JSON key")
-                && cause.getMessage().contains("surprise"),
-            "message should name the unknown key; was: " + cause.getMessage());
-      }
+              }"""));
+      assertEquals(e.getCause().getClass().getSimpleName(), "JSONProcessingException", e.getCause().toString());
+      assertEquals(e.getCause().getMessage(), "Unknown JSON key [surprise] for type [StrictUser]");
     }
   }
 

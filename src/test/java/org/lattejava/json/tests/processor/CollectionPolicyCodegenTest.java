@@ -185,19 +185,23 @@ public class CollectionPolicyCodegenTest {
     }
   }
 
-  @Test
-  public void singleValueAsArrayLeavesAJSONNullUnbound() throws Exception {
+  @Test(dataProvider = "singleValueMembers")
+  public void singleValueAsArrayLeavesAJSONNullUnbound(String member) throws Exception {
     // Use case: A JSON null leaves the member null instead of producing a collection that holds null.
     try (var loader = (URLClassLoader) collectionPolicy.loader()) {
-      for (String member : List.of("aud", "roles", "ids")) {
-        Object parsed = fromJSON(loader, """
-            {
-              "{{member}}": null,
-              "iss": "i"
-            }""".replace("{{member}}", member));
-        assertNull(read(loader, parsed, member), member);
-      }
+      Object parsed = fromJSON(loader, """
+          {
+            "{{member}}": null,
+            "iss": "i"
+          }""".replace("{{member}}", member));
+      assertNull(read(loader, parsed, member));
     }
+  }
+
+  /** Each member that accepts a single value in place of an array. */
+  @DataProvider
+  public Object[][] singleValueMembers() {
+    return new Object[][]{{"aud"}, {"roles"}, {"ids"}};
   }
 
   @Test

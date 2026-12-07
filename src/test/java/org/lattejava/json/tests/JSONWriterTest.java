@@ -384,43 +384,61 @@ public class JSONWriterTest {
     assertEquals(allOmitted.finishString(), "{}");
   }
 
-  @Test
-  public void doubleFormattingMatchesBigDecimalPlainString() {
+  @Test(dataProvider = "finiteDoubles")
+  public void doubleFormattingMatchesBigDecimalPlainString(double d) {
     // Use case: A finite double is written in plain decimal notation, never scientific.
-    double[] values = {0.0, -0.0, 1.0, -1.0, 0.1, 0.25, 2.5, 1234.5678, -987.125, 1e-3, 9999999.0,
-        1e7, 1e20, 4.9e-324, 1.7976931348623157e308, 0.001003009027081244, 1.0 / 3.0};
-    for (double d : values) {
-      JSONWriter w = JSONWriter.acquire(true);
-      w.beginObject();
-      w.decimal("d", d);
-      w.endObject();
-      assertEquals(w.finishString(), """
-          {"d":{{value}}}""".replace("{{value}}", BigDecimal.valueOf(d).toPlainString()),
-          "Mismatch for double [" + d + "]");
-    }
+    JSONWriter w = JSONWriter.acquire(true);
+    w.beginObject();
+    w.decimal("d", d);
+    w.endObject();
+    assertEquals(w.finishString(), """
+        {"d":{{value}}}""".replace("{{value}}", BigDecimal.valueOf(d).toPlainString()));
   }
 
-  @Test
-  public void doubleNonFiniteRejected() {
+  /** Finite doubles: zeros, small and large magnitudes, the extremes, and values with long fractions. */
+  @DataProvider
+  public Object[][] finiteDoubles() {
+    return new Object[][]{
+        {0.0}, {-0.0}, {1.0}, {-1.0}, {0.1}, {0.25}, {2.5}, {1234.5678}, {-987.125}, {1e-3}, {9999999.0}, {1e7}, {1e20},
+        {4.9e-324}, {1.7976931348623157e308}, {0.001003009027081244}, {1.0 / 3.0}
+    };
+  }
+
+  @Test(dataProvider = "nonFiniteDoubles")
+  public void doubleNonFiniteRejected(double d) {
     // Use case: A non-finite double fails the write, and once released the same cached writer is handed to the next
     // acquire.
-    for (double d : new double[]{Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY}) {
-      JSONWriter w = JSONWriter.acquire(true);
-      w.beginObject();
-      var e = expectThrows(JSONProcessingException.class, () -> w.decimal("d", d));
-      assertEquals(e.getMessage(), "Cannot serialize non-finite number [" + d + "]");
+    JSONWriter w = JSONWriter.acquire(true);
+    w.beginObject();
+    var e = expectThrows(JSONProcessingException.class, () -> w.decimal("d", d));
+    assertEquals(e.getMessage(), "Cannot serialize non-finite number [" + d + "]");
 
-      // A failed write is released by its caller, which hands the same cached writer to the next acquire.
-      w.release();
-      JSONWriter next = JSONWriter.acquire(true);
-      assertSame(next, w);
-      assertEquals(next.beginObject().endObject().finishString(), "{}");
-    }
+    // A failed write is released by its caller, which hands the same cached writer to the next acquire.
+    w.release();
+    JSONWriter next = JSONWriter.acquire(true);
+    assertSame(next, w);
+    assertEquals(next.beginObject().endObject().finishString(), "{}");
   }
 
-  @Test
-  public void instantMatchesToString() {
+  @DataProvider
+  public Object[][] nonFiniteDoubles() {
+    return new Object[][]{{Double.NaN}, {Double.POSITIVE_INFINITY}, {Double.NEGATIVE_INFINITY}};
+  }
+
+  @Test(dataProvider = "instants")
+  public void instantMatchesToString(Instant instant) {
     // Use case: An instant is written as its ISO-8601 string.
+    JSONWriter w = JSONWriter.acquire(true);
+    w.beginObject();
+    w.instant("i", instant);
+    w.endObject();
+    assertEquals(w.finishString(), """
+        {"i":"{{instant}}"}""".replace("{{instant}}", instant.toString()));
+  }
+
+  /** Instants at the calendar's edges and across every fractional-second width, plus a sweep around the epoch. */
+  @DataProvider
+  public Object[][] instants() {
     List<Instant> values = new ArrayList<>(List.of(
         Instant.EPOCH,
         Instant.parse("2026-06-12T08:30:00Z"),
@@ -440,33 +458,29 @@ public class JSONWriterTest {
     for (long epochSecond = -400L * 86400; epochSecond <= 400L * 86400; epochSecond += 86400 * 13 + 12345) {
       values.add(Instant.ofEpochSecond(epochSecond, 7_000_000));
     }
-    for (Instant instant : values) {
-      JSONWriter w = JSONWriter.acquire(true);
-      w.beginObject();
-      w.instant("i", instant);
-      w.endObject();
-      assertEquals(w.finishString(), """
-          {"i":"{{instant}}"}""".replace("{{instant}}", instant.toString()), "Mismatch for instant [" + instant + "]");
-    }
+    return values.stream().map(instant -> new Object[]{instant}).toArray(Object[][]::new);
   }
 
-  @Test
-  public void uuidMatchesToString() {
+  @Test(dataProvider = "uuids")
+  public void uuidMatchesToString(UUID uuid) {
     // Use case: A UUID is written as its canonical string.
-    List<UUID> values = List.of(
-        new UUID(0L, 0L),
-        new UUID(-1L, -1L),
-        new UUID(0x0123456789ABCDEFL, 0xFEDCBA9876543210L),
-        UUID.fromString("f47ac10b-58cc-4372-a567-0e02b2c3d479"),
-        new UUID(Long.MIN_VALUE, Long.MAX_VALUE));
-    for (UUID uuid : values) {
-      JSONWriter w = JSONWriter.acquire(true);
-      w.beginObject();
-      w.uuid("u", uuid);
-      w.endObject();
-      assertEquals(w.finishString(), """
-          {"u":"{{uuid}}"}""".replace("{{uuid}}", uuid.toString()), "Mismatch for UUID [" + uuid + "]");
-    }
+    JSONWriter w = JSONWriter.acquire(true);
+    w.beginObject();
+    w.uuid("u", uuid);
+    w.endObject();
+    assertEquals(w.finishString(), """
+        {"u":"{{uuid}}"}""".replace("{{uuid}}", uuid.toString()));
+  }
+
+  @DataProvider
+  public Object[][] uuids() {
+    return new Object[][]{
+        {new UUID(0L, 0L)},
+        {new UUID(-1L, -1L)},
+        {new UUID(0x0123456789ABCDEFL, 0xFEDCBA9876543210L)},
+        {UUID.fromString("f47ac10b-58cc-4372-a567-0e02b2c3d479")},
+        {new UUID(Long.MIN_VALUE, Long.MAX_VALUE)}
+    };
   }
 
   @Test
