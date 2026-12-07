@@ -18,7 +18,8 @@ public final class PolymorphicWriter extends AbstractWriter {
   }
 
   public void write(TypeElement iface, ModuleElement module) {
-    String internalPkg = module.getQualifiedName() + ".internal";
+    String internalPkg = HelperEmitter.internalPackage(module);
+    String publicPkg = HelperEmitter.publicPackage(module);
     String companionPkg = internalPackageOf(iface);
     String simpleName = iface.getSimpleName().toString();
     String companion = simpleName + "JSON";
@@ -34,7 +35,7 @@ public final class PolymorphicWriter extends AbstractWriter {
           internalPackageOf(sub) + "." + sub.getSimpleName() + "JSON"));
     }
 
-    PolymorphicView view = new PolymorphicView(companionPkg, internalPkg, qualifiedType, simpleName,
+    PolymorphicView view = new PolymorphicView(companionPkg, internalPkg, publicPkg, qualifiedType, simpleName,
         companion, discriminatorKey, subtypes);
     String source = JTEEngine.render("polymorphic.jte", Map.of("view", view));
 

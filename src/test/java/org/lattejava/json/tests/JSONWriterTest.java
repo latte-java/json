@@ -25,7 +25,8 @@ public class JSONWriterTest {
     w.any("list", List.of("a", 2L));
     w.endObject();
     assertEquals(w.finishString(),
-        "{\"s\":\"x\",\"b\":true,\"l\":42,\"bi\":99999999999999999999,\"bd\":1.50,\"d\":0.25,\"map\":{\"inner\":1},\"list\":[\"a\",2]}");
+        """
+            {"s":"x","b":true,"l":42,"bi":99999999999999999999,"bd":1.50,"d":0.25,"map":{"inner":1},"list":["a",2]}""");
   }
 
   @Test
@@ -35,7 +36,8 @@ public class JSONWriterTest {
     w.any("gone", null);
     w.string("kept", "v");
     w.endObject();
-    assertEquals(w.finishString(), "{\"kept\":\"v\"}");
+    assertEquals(w.finishString(), """
+        {"kept":"v"}""");
   }
 
   @Test
@@ -64,7 +66,8 @@ public class JSONWriterTest {
     w.nullElement();
     w.endArray();
     w.endObject();
-    assertEquals(w.finishString(), "{\"a\":[\"x\",null,null,null]}");
+    assertEquals(w.finishString(), """
+        {"a":["x",null,null,null]}""");
   }
 
   @Test
@@ -73,7 +76,8 @@ public class JSONWriterTest {
     w.beginObject();
     w.string("c", "\u0001\u001F");
     w.endObject();
-    assertEquals(w.finishString(), "{\"c\":\"\\u0001\\u001f\"}");
+    assertEquals(w.finishString(), """
+        {"c":"\\u0001\\u001f"}""");
   }
 
   @Test
@@ -91,8 +95,10 @@ public class JSONWriterTest {
     }
     w.endObject();
     String json = w.finishString();
-    assertTrue(json.startsWith("{\"n\":{\"n\":"));
-    assertTrue(json.endsWith("{\"leaf\":\"v\"}" + "}".repeat(levels)));
+    assertTrue(json.startsWith("""
+        {"n":{"n":"""));
+    assertTrue(json.endsWith("""
+        {"leaf":"v"}{{closers}}""".replace("{{closers}}", "}".repeat(levels))));
   }
 
   @Test
@@ -111,7 +117,8 @@ public class JSONWriterTest {
     w.beginObject();
     w.endObject();
     w.endObject();
-    assertEquals(w.finishString(), "{\"a\":[],\"o\":{}}");
+    assertEquals(w.finishString(), """
+        {"a":[],"o":{}}""");
   }
 
   @Test
@@ -120,7 +127,8 @@ public class JSONWriterTest {
     w.beginObject();
     w.string("s", "a\"b\\c\bd\fe\nf\rg\th");
     w.endObject();
-    assertEquals(w.finishString(), "{\"s\":\"a\\\"b\\\\c\\bd\\fe\\nf\\rg\\th\"}");
+    assertEquals(w.finishString(), """
+        {"s":"a\\"b\\\\c\\bd\\fe\\nf\\rg\\th"}""");
   }
 
   @Test
@@ -149,7 +157,8 @@ public class JSONWriterTest {
     w.integer("neg", -7L);
     w.endObject();
     assertEquals(w.finishString(),
-        "{\"min\":-9223372036854775808,\"max\":9223372036854775807,\"zero\":0,\"neg\":-7}");
+        """
+            {"min":-9223372036854775808,"max":9223372036854775807,"zero":0,"neg":-7}""");
   }
 
   @Test
@@ -160,14 +169,16 @@ public class JSONWriterTest {
     omitting.nullValue("alsoGone");
     omitting.bool("kept", true);
     omitting.endObject();
-    assertEquals(omitting.finishString(), "{\"kept\":true}");
+    assertEquals(omitting.finishString(), """
+        {"kept":true}""");
 
     JSONWriter keeping = JSONWriter.acquire(false);
     keeping.beginObject();
     keeping.string("a", null);
     keeping.nullValue("b");
     keeping.endObject();
-    assertEquals(keeping.finishString(), "{\"a\":null,\"b\":null}");
+    assertEquals(keeping.finishString(), """
+        {"a":null,"b":null}""");
   }
 
   @Test
@@ -183,14 +194,16 @@ public class JSONWriterTest {
     w.endObject();
     String big = w.finishString();
     assertTrue(big.length() > 250_000);
-    assertTrue(big.startsWith("{\"a\":[0,1,2,"));
+    assertTrue(big.startsWith("""
+        {"a":[0,1,2,"""));
     assertTrue(big.endsWith(",49999]}"));
 
     JSONWriter w2 = JSONWriter.acquire(true);
     w2.beginObject();
     w2.string("s", "after");
     w2.endObject();
-    assertEquals(w2.finishString(), "{\"s\":\"after\"}");
+    assertEquals(w2.finishString(), """
+        {"s":"after"}""");
   }
 
   @Test
@@ -214,7 +227,8 @@ public class JSONWriterTest {
     w.string("after", "z");
     w.endObject();
     assertEquals(w.finishString(),
-        "{\"name\":\"outer\",\"inner\":{\"i\":1},\"list\":[{\"i\":2},{\"i\":3}],\"after\":\"z\"}");
+        """
+            {"name":"outer","inner":{"i":1},"list":[{"i":2},{"i":3}],"after":"z"}""");
   }
 
   @Test
@@ -230,7 +244,8 @@ public class JSONWriterTest {
     w.bool("boxedFalse", Boolean.FALSE);
     w.endObject();
     assertEquals(w.finishString(),
-        "{\"b\":99999999999999999999,\"d\":12.5,\"dd\":0.1,\"f\":2.5,\"boxed\":9,\"t\":true,\"boxedFalse\":false}");
+        """
+            {"b":99999999999999999999,"d":12.5,"dd":0.1,"f":2.5,"boxed":9,"t":true,"boxedFalse":false}""");
   }
 
   @Test
@@ -359,24 +374,25 @@ public class JSONWriterTest {
       w.beginObject();
       w.decimal("d", d);
       w.endObject();
-      assertEquals(w.finishString(), "{\"d\":" + BigDecimal.valueOf(d).toPlainString() + "}",
+      assertEquals(w.finishString(), """
+          {"d":{{value}}}""".replace("{{value}}", BigDecimal.valueOf(d).toPlainString()),
           "Mismatch for double [" + d + "]");
     }
   }
 
   @Test
-  public void doubleNonFiniteRejectedLikeBigDecimalValueOf() {
+  public void doubleNonFiniteRejected() {
     for (double d : new double[]{Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY}) {
       JSONWriter w = JSONWriter.acquire(true);
       w.beginObject();
-      try {
-        w.decimal("d", d);
-        fail("Expected NumberFormatException for [" + d + "]");
-      } catch (NumberFormatException expected) {
-        // Same exception BigDecimal.valueOf threw before the fast path existed.
-      } finally {
-        w.finishBytes();
-      }
+      var e = expectThrows(JSONProcessingException.class, () -> w.decimal("d", d));
+      assertEquals(e.getMessage(), "Cannot serialize non-finite number [" + d + "]");
+
+      // A failed write is released by its caller, which hands the same cached writer to the next acquire.
+      w.release();
+      JSONWriter next = JSONWriter.acquire(true);
+      assertSame(next, w);
+      assertEquals(next.beginObject().endObject().finishString(), "{}");
     }
   }
 
@@ -406,7 +422,8 @@ public class JSONWriterTest {
       w.beginObject();
       w.instant("i", instant);
       w.endObject();
-      assertEquals(w.finishString(), "{\"i\":\"" + instant + "\"}", "Mismatch for instant [" + instant + "]");
+      assertEquals(w.finishString(), """
+          {"i":"{{instant}}"}""".replace("{{instant}}", instant.toString()), "Mismatch for instant [" + instant + "]");
     }
   }
 
@@ -423,7 +440,8 @@ public class JSONWriterTest {
       w.beginObject();
       w.uuid("u", uuid);
       w.endObject();
-      assertEquals(w.finishString(), "{\"u\":\"" + uuid + "\"}", "Mismatch for UUID [" + uuid + "]");
+      assertEquals(w.finishString(), """
+          {"u":"{{uuid}}"}""".replace("{{uuid}}", uuid.toString()), "Mismatch for UUID [" + uuid + "]");
     }
   }
 
@@ -437,7 +455,8 @@ public class JSONWriterTest {
     w.string("lone", "a\uD800b");
     w.endObject();
     byte[] bytes = w.finishBytes();
-    String expected = "{\"two\":\"é\",\"three\":\"性\",\"four\":\"🚀\",\"lone\":\"a?b\"}";
+    String expected = """
+        {"two":"é","three":"性","four":"🚀","lone":"a?b"}""";
     assertEquals(bytes, expected.getBytes(StandardCharsets.UTF_8));
   }
 }

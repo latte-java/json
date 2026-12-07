@@ -98,8 +98,12 @@ public final class JSONPlan {
       return null;
     }
     JSONWriter w = JSONWriter.acquire(omitNulls);
-    writeInto(w, node, value);
-    return w.finishString();
+    try {
+      writeInto(w, node, value);
+      return w.finishString();
+    } finally {
+      w.release();
+    }
   }
 
   /**
