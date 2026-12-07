@@ -78,11 +78,10 @@ public class JSONParserErrorsTest {
 
   @Test
   public void truncatedUnicodeEscapeRejected() {
-    // Use case: A unicode escape cut short by the closing quote is rejected, naming the character found where a hex
-    // digit belongs.
+    // Use case: A unicode escape cut short by the closing quote is rejected as truncated, at the member's path.
     var e = parseAndCatch("""
         {"s":"\\u00"}""");
-    assertTrue(e.getMessage().startsWith("Invalid hex digit [\"] in \\u escape at path ["), e.getMessage());
+    assertEquals(e.getMessage(), "Truncated \\u escape at path [$.s] position [10]");
   }
 
   @Test
@@ -95,18 +94,34 @@ public class JSONParserErrorsTest {
 
   @Test
   public void numberDotWithoutFractionRejected() {
-    // Use case: A number with a decimal point and no digits after it is rejected.
+    // Use case: A number with a decimal point and no digits after it is rejected at the member's path.
     var e = parseAndCatch("""
         {"d":1.}""");
-    assertTrue(e.getMessage().startsWith("Number has [.] with no fractional digits at path ["), e.getMessage());
+    assertEquals(e.getMessage(), "Number has [.] with no fractional digits at path [$.d] position [7]");
   }
 
   @Test
   public void numberExponentWithoutDigitsRejected() {
-    // Use case: A number with an exponent marker and no exponent digits is rejected.
+    // Use case: A number with an exponent marker and no exponent digits is rejected at the member's path.
     var e = parseAndCatch("""
         {"d":1e}""");
-    assertTrue(e.getMessage().startsWith("Number has exponent marker with no exponent digits at path ["), e.getMessage());
+    assertEquals(e.getMessage(), "Number has exponent marker with no exponent digits at path [$.d] position [7]");
+  }
+
+  @Test
+  public void incompleteNumberInAnArrayReportsTheElement() {
+    // Use case: A number left incomplete inside an array is rejected at the element's path.
+    var e = parseAndCatch("""
+        {"xs":[1,2.]}""");
+    assertEquals(e.getMessage(), "Number has [.] with no fractional digits at path [$.xs[1]] position [11]");
+  }
+
+  @Test
+  public void wrongDelimiterAfterACompleteValueReportsTheObject() {
+    // Use case: A complete value followed by the wrong closing delimiter is rejected at the enclosing object's path.
+    var e = parseAndCatch("""
+        {"a":1]""");
+    assertEquals(e.getMessage(), "Expected [,] or [}] but found []] at path [$] position [6]");
   }
 
   @Test
