@@ -16,9 +16,10 @@ import module java.compiler;
  * {@code <module>.json}, which a consumer may export. Emitting the config types this way means a consumer wrapping
  * the parser does not have to re-declare a parallel copy of them just to keep its own API free of unexported types.
  *
- * <p>Cross-package references run one way only: an internal helper may reference a public one (an import is
- * injected below), never the reverse. Keep it that way — a public helper that reaches back into
- * {@code <module>.internal} would drag an unexported type into the consumer's exported surface.
+ * <p>Cross-package references run one way only: an internal helper may reference a public one, never the reverse.
+ * Every internal helper is given a wildcard import of the public package, whether or not it uses it. Keep the
+ * direction that way: a public helper that reaches back into {@code <module>.internal} would drag an unexported type
+ * into the consumer's exported surface.
  */
 public final class HelperEmitter {
   public static final List<String> INTERNAL_HELPERS = List.of(
@@ -64,25 +65,10 @@ public final class HelperEmitter {
     }
     for (String helper : INTERNAL_HELPERS) {
       String body = readHelper(helper);
-      if (body == null || !write(helper, internalPackage, publicImportsFor(body, publicPackage), body)) {
+      if (body == null || !write(helper, internalPackage, List.of(publicPackage + ".*"), body)) {
         return;
       }
     }
-  }
-
-  /**
-   * Returns the {@code <module>.json} imports {@code body} needs, based on which public types it names. The word
-   * boundaries matter: a bare substring search would see {@code JSONParserConfig} as a reference to a public helper
-   * named {@code Config}, and inject an import for a type the source never mentions.
-   */
-  private List<String> publicImportsFor(String body, String publicPackage) {
-    List<String> imports = new ArrayList<>();
-    for (String helper : PUBLIC_HELPERS) {
-      if (Pattern.compile("\\b" + helper + "\\b").matcher(body).find()) {
-        imports.add(publicPackage + "." + helper);
-      }
-    }
-    return imports;
   }
 
   private String readHelper(String helper) {

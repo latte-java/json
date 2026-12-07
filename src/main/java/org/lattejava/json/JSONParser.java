@@ -487,8 +487,7 @@ public final class JSONParser {
     boolean trackDuplicates = duplicateKeyPolicy != DuplicateKeyPolicy.KEEP_LAST;
     boolean discriminatorSeen = false;
     long knownSeenMask = 0L;
-    Set<Integer> knownSeenOverflow = null;
-    Set<String> unknownSeen = null;
+    Set<String> seenKeys = null;
     int memberCount = 0;
     while (true) {
       skipWhitespace();
@@ -554,17 +553,16 @@ public final class JSONParser {
           long bit = 1L << field;
           repeated = (knownSeenMask & bit) != 0;
           knownSeenMask |= bit;
-        } else if (field >= 0) {
-          if (knownSeenOverflow == null) knownSeenOverflow = new HashSet<>();
-          repeated = !knownSeenOverflow.add(field);
         } else {
-          if (key == null) key = stringFrom(keyStart, keyEnd);
-          if (dispatchUnknown && target.tracksUnknownKeys()) {
+          // Unknown keys, and the fields of a type too wide for the mask, are tracked by name.
+          String name = key != null ? key : stringFrom(keyStart, keyEnd);
+          if (field < 0) key = name;
+          if (field < 0 && dispatchUnknown && target.tracksUnknownKeys()) {
             // An observer that stores every unknown key answers for them itself, which saves a second set per object.
-            repeated = target.hasUnknownKey(key);
+            repeated = target.hasUnknownKey(name);
           } else {
-            if (unknownSeen == null) unknownSeen = new HashSet<>();
-            repeated = !unknownSeen.add(key);
+            if (seenKeys == null) seenKeys = new HashSet<>();
+            repeated = !seenKeys.add(name);
           }
         }
         if (repeated && duplicateKeyPolicy == DuplicateKeyPolicy.REJECT) {

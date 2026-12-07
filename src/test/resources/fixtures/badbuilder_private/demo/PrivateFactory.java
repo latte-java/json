@@ -5,7 +5,7 @@ import module org.lattejava.json;
 @JSON
 public final class PrivateFactory {
   @JSONBuilder
-  static Builder builder() {
+  private static Builder builder() {
     return new Builder();
   }
 

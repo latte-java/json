@@ -18,12 +18,15 @@ import module java.base;
  * accessor or public field. A method with no such reader is a compile error until it is marked
  * {@code @JSONField(writeOnly = true)}, or {@code @JSONField(ignore = true)} when it is not a JSON member at all.
  * <p>
- * The builder must declare a public no-argument {@code build()} returning the class. Every member method is called
- * exactly once, with {@code null} (or the primitive default) for a key the document omits or sets to {@code null}, so
+ * The builder must declare a public no-argument {@code build()} returning the class. Every deserialized member method is
+ * called exactly once, with {@code null} (or the primitive default) for a key the document omits or sets to {@code null}, so
  * the result reflects the document alone, as it does for a {@code @JSONConstructor}: a value the builder would
  * otherwise default is cleared, and a value written with nulls omitted reads back unchanged. Exceptions a builder
  * method or {@code build()} throws propagate to the caller unchanged, so the class's own validation and exception
  * types apply to parsed input.
+ * <p>
+ * A method marked {@code @JSONField(readOnly = true)} is serialized but never deserialized, so it is not called and
+ * whatever the builder defaults stands, as for a read-only bean setter.
  *
  * @author Daniel DeGroff
  */

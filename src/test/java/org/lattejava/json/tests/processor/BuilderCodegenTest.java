@@ -11,9 +11,39 @@ import static org.testng.Assert.*;
 
 public class BuilderCodegenTest {
   static ProcessorHarness.Result builders;
+  static ProcessorHarness.Result directions;
 
   private static Object parse(ClassLoader loader, String json) throws Exception {
     return loader.loadClass("demo.internal.TokenJSON").getMethod("fromJSON", String.class).invoke(null, json);
+  }
+
+  /** Parses a {@code Token} under the named duplicate-key policy. */
+  private static Object parse(ClassLoader loader, String json, String policy) throws Exception {
+    Class<?> policyClass = loader.loadClass("demo.builders.json.DuplicateKeyPolicy");
+    Class<?> configClass = loader.loadClass("demo.builders.json.JSONParserConfig");
+    Object builder = configClass.getMethod("builder").invoke(null);
+    Object value = Arrays.stream(policyClass.getEnumConstants()).filter(c -> c.toString().equals(policy)).findFirst().orElseThrow();
+    builder.getClass().getMethod("duplicateKeyPolicy", policyClass).invoke(builder, value);
+    Object config = builder.getClass().getMethod("build").invoke(builder);
+    return loader.loadClass("demo.internal.TokenJSON").getMethod("fromJSON", String.class, configClass).invoke(null, json, config);
+  }
+
+  @Test
+  public void aBuilderDefaultStandsForAReadOnlyMember() throws Exception {
+    // Use case: A read-only builder method is never called, so the document cannot set it and the builder default is
+    // what gets written.
+    try (var loader = (URLClassLoader) directions.loader()) {
+      Class<?> t = loader.loadClass("demo.Ticket");
+      Class<?> j = loader.loadClass("demo.internal.TicketJSON");
+      Object o = j.getMethod("fromJSON", String.class).invoke(null, """
+          {
+            "id": "a",
+            "issuedBy": "client"
+          }""");
+      assertEquals(t.getMethod("issuedBy").invoke(o), "server");
+      assertEquals(j.getMethod("toJSON", t).invoke(null, o), """
+          {"id":"a","issuedBy":"server"}""");
+    }
   }
 
   @Test
@@ -45,10 +75,73 @@ public class BuilderCodegenTest {
     }
   }
 
+  @Test
+  public void aRepeatedKeyIsRejectedUnderTheRejectPolicy() throws Exception {
+    // Use case: Under the reject policy a builder class refuses a repeated key, whether the builder declares it or it
+    // lands in the catch-all.
+    try (var loader = (URLClassLoader) builders.loader()) {
+      // A declared key.
+      var declared = expectThrows(InvocationTargetException.class, () -> parse(loader, """
+          {
+            "id": "a",
+            "id": "b"
+          }""", "REJECT"));
+      assertEquals(declared.getCause().getClass().getSimpleName(), "JSONProcessingException");
+      assertTrue(declared.getCause().getMessage().contains("Duplicate JSON key [id]"), declared.getCause().getMessage());
+
+      // A catch-all key.
+      var unknown = expectThrows(InvocationTargetException.class, () -> parse(loader, """
+          {
+            "id": "a",
+            "n": 1,
+            "n": 2
+          }""", "REJECT"));
+      assertEquals(unknown.getCause().getClass().getSimpleName(), "JSONProcessingException");
+      assertTrue(unknown.getCause().getMessage().contains("Duplicate JSON key [n]"), unknown.getCause().getMessage());
+    }
+  }
+
+  @Test
+  public void aRepeatedKeyKeepsItsFirstValueUnderTheKeepFirstPolicy() throws Exception {
+    // Use case: Under the keep-first policy a builder class keeps the first value of a repeated key, declared or
+    // catch-all.
+    try (var loader = (URLClassLoader) builders.loader()) {
+      Class<?> t = loader.loadClass("demo.Token");
+      Object o = parse(loader, """
+          {
+            "id": "a",
+            "n": 1,
+            "id": "b",
+            "n": 2
+          }""", "KEEP_FIRST");
+      assertEquals(t.getMethod("id").invoke(o), "a");
+      assertEquals(t.getMethod("claims").invoke(o), Map.of("n", 1L));
+    }
+  }
+
+  @Test
+  public void aWriteOnlyMemberIsReadButNeverWritten() throws Exception {
+    // Use case: A write-only builder method receives the document's value and the member is left out of the output.
+    try (var loader = (URLClassLoader) directions.loader()) {
+      Class<?> t = loader.loadClass("demo.Ticket");
+      Class<?> j = loader.loadClass("demo.internal.TicketJSON");
+      Object o = j.getMethod("fromJSON", String.class).invoke(null, """
+          {
+            "id": "a",
+            "secret": "s"
+          }""");
+      assertEquals(t.getMethod("revealSecret").invoke(o), "s");
+      assertEquals(j.getMethod("toJSON", t).invoke(null, o), """
+          {"id":"a","issuedBy":"server"}""");
+    }
+  }
+
   @BeforeClass
   public void compileOnce() throws Exception {
     builders = ProcessorHarness.compile("builders");
     assertTrue(builders.success(), builders.diagnostics().toString());
+    directions = ProcessorHarness.compile("builderdirections");
+    assertTrue(directions.success(), directions.diagnostics().toString());
   }
 
   @Test

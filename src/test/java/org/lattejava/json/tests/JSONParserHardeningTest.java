@@ -227,6 +227,14 @@ public class JSONParserHardeningTest {
     assertEquals(new JSONParser().parse("""
         {"n":1e{{sign}}1000}""".replace("{{sign}}", sign), new AnyObjectObserver()).get("n"),
         new BigDecimal("1e" + sign + "1000"));
+
+    // One over the cap, and an exponent too long to hold in an int, are both rejected.
+    for (String exponent : List.of("1001", "99999999999999999999")) {
+      var over = expectThrows(JSONProcessingException.class,
+          () -> new JSONParser().parse("""
+              {"n":1e{{sign}}{{exponent}}}""".replace("{{sign}}", sign).replace("{{exponent}}", exponent), new AnyObjectObserver()));
+      assertTrue(over.getMessage().contains("Number exponent exceeds maxNumberLength [1000]"), over.getMessage());
+    }
   }
 
   @DataProvider
@@ -300,49 +308,55 @@ public class JSONParserHardeningTest {
     assertTrue(e.getMessage().contains("Maximum nesting depth [3] exceeded"), e.getMessage());
   }
 
-  /** Values that are balanced, so a bracket-counting scan accepts them, but are not JSON. */
+  /** Values that are balanced, so a bracket-counting scan accepts them, but are not JSON, and what the skip path says. */
   @DataProvider
   public Object[][] malformedValues() {
     return new Object[][]{
-        {"{!!}"},
+        {"{!!}", "Expected string key"},
         {"""
-            {"k" 1}"""},
+            {"k" 1}""", "Expected [:]"},
         {"""
-            {"k":1,}"""},
-        {"[1 2]"},
-        {"[1,]"},
-        {"[}"},
-        {"\"\\q\""},
-        {"\"\\u12G4\""},
-        {"\"\\uD800\""},
-        {"\"tab\there\""},
+            {"k":1,}""", "Expected string key"},
+        {"[1 2]", "Expected [,] or []]"},
+        {"[1,]", "Invalid number"},
+        {"[}", "Invalid number"},
+        {"\"\\q\"", "Invalid escape"},
+        {"\"\\u12G4\"", "hex"},
+        {"\"\\uD800\"", "Lone high surrogate"},
+        {"\"\\uDC00\"", "Lone low surrogate"},
+        {"\"\\uD800\\u0041\"", "High surrogate not followed by low surrogate"},
+        {"\"tab\there\"", "Unescaped control character"},
         {"""
-            ["\\q"]"""},
+            ["\\q"]""", "Invalid escape"},
         {"""
-            {"\\q":1}"""},
-        {"@"}
+            {"\\q":1}""", "Invalid escape"},
+        {"@", "Invalid number"}
     };
   }
 
   @Test(dataProvider = "malformedValues")
-  public void keepFirstPolicyHoldsADiscardedDuplicateToTheFullGrammar(String value) {
-    // The earlier value stands, but which value wins must not decide whether the document is JSON at all.
+  public void keepFirstPolicyHoldsADiscardedDuplicateToTheFullGrammar(String value, String message) {
+    // Use case: A discarded duplicate that is not valid JSON fails the parse with the grammar error, so which
+    // occurrence wins never decides whether the document is JSON.
     String json = """
         {
           "a": 1,
           "a": {{value}}
         }""".replace("{{value}}", value);
-    expectThrows(JSONProcessingException.class,
+    var e = expectThrows(JSONProcessingException.class,
         () -> parser(DuplicateKeyPolicy.KEEP_FIRST).parse(json, new AnyObjectObserver()));
+    assertTrue(e.getMessage().contains(message), e.getMessage());
     expectThrows(JSONProcessingException.class,
         () -> parser(DuplicateKeyPolicy.KEEP_LAST).parse(json, new AnyObjectObserver()));
   }
 
   @Test(dataProvider = "malformedValues")
-  public void anUnclaimedValueIsHeldToTheFullGrammar(String value) {
-    expectThrows(JSONProcessingException.class,
+  public void anUnclaimedValueIsHeldToTheFullGrammar(String value, String message) {
+    // Use case: A value no observer claims still fails the parse with the grammar error when it is not valid JSON.
+    var e = expectThrows(JSONProcessingException.class,
         () -> new JSONParser().parse("""
             {"unknown":{{value}}}""".replace("{{value}}", value), SkipObserver.INSTANCE));
+    assertTrue(e.getMessage().contains(message), e.getMessage());
   }
 
   @Test
@@ -362,7 +376,8 @@ public class JSONParserHardeningTest {
             "k": []
           }
         }""";
-    assertNull(new JSONParser().parse("{\"unknown\": " + value + " }", SkipObserver.INSTANCE));
+    assertNull(new JSONParser().parse("""
+        {"unknown": {{value}} }""".replace("{{value}}", value), SkipObserver.INSTANCE));
     assertEquals(parser(DuplicateKeyPolicy.KEEP_FIRST)
         .parse("""
             {
