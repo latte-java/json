@@ -13,123 +13,145 @@ import static org.testng.Assert.*;
 public class JSONParserErrorsTest {
 
   static JSONProcessingException parseAndCatch(String json) {
-    try {
-      new JSONParser().parse(json, new AnyObjectObserver());
-      throw new AssertionError("Expected JSONProcessingException for input [" + json + "]");
-    } catch (JSONProcessingException e) {
-      return e;
-    }
+    return expectThrows(JSONProcessingException.class, () -> new JSONParser().parse(json, new AnyObjectObserver()));
   }
 
   @Test
   public void topLevelArrayRejected() {
+    // Use case: A document whose top-level value is an array is rejected, since only a top-level object is accepted.
     var e = parseAndCatch("[1,2,3]");
-    assertTrue(e.getMessage().contains("top-level JSON object"));
+    assertEquals(e.getMessage(), "Expected top-level JSON object but found [[] at path [$] position [0]");
   }
 
   @Test
   public void topLevelStringRejected() {
+    // Use case: A document whose top-level value is a string is rejected, since only a top-level object is accepted.
     var e = parseAndCatch("\"hi\"");
-    assertTrue(e.getMessage().contains("top-level JSON object"));
+    assertEquals(e.getMessage(), "Expected top-level JSON object but found [\"] at path [$] position [0]");
   }
 
   @Test
   public void emptyInputRejected() {
+    // Use case: An empty document is rejected as empty input.
     var e = parseAndCatch("");
-    assertTrue(e.getMessage().contains("Empty input"));
+    assertEquals(e.getMessage(), "Empty input at path [$] position [0]");
   }
 
   @Test
   public void trailingContentRejected() {
+    // Use case: Anything after the closing brace of the top-level object is rejected.
     var e = parseAndCatch("{}garbage");
-    assertTrue(e.getMessage().contains("Trailing content"));
+    assertEquals(e.getMessage(), "Trailing content after JSON value at path [$] position [2]");
   }
 
   @Test
   public void pathRecordedForNestedScalar() {
-    var e = parseAndCatch("{\"a\":{\"b\":@}}");
-    assertTrue(e.getMessage().contains("[$.a.b]"),
-        "Expected path [$.a.b] in message but was: " + e.getMessage());
+    // Use case: A failure inside a nested object reports the dotted path to the failing member.
+    var e = parseAndCatch("""
+        {"a":{"b":@}}""");
+    assertEquals(e.getMessage(), "Unexpected character [@] at path [$.a.b] position [10]");
   }
 
   @Test
   public void pathRecordedForArrayIndex() {
-    var e = parseAndCatch("{\"xs\":[1,@]}");
-    assertTrue(e.getMessage().contains("[$.xs[1]]"),
-        "Expected path [$.xs[1]] in message but was: " + e.getMessage());
+    // Use case: A failure inside an array reports the path with the failing element's index.
+    var e = parseAndCatch("""
+        {"xs":[1,@]}""");
+    assertEquals(e.getMessage(), "Unexpected character [@] at path [$.xs[1]] position [9]");
   }
 
   @Test
   public void unterminatedStringRejected() {
-    var e = parseAndCatch("{\"s\":\"hello");
-    assertTrue(e.getMessage().contains("Unterminated string"));
+    // Use case: A string value with no closing quote is rejected as unterminated.
+    var e = parseAndCatch("""
+        {"s":"hello""");
+    assertEquals(e.getMessage(), "Unterminated string at path [$.s] position [11]");
   }
 
   @Test
   public void invalidEscapeRejected() {
-    var e = parseAndCatch("{\"s\":\"\\x\"}");
-    assertTrue(e.getMessage().contains("Invalid escape"));
+    // Use case: A backslash followed by a character JSON does not define as an escape is rejected, naming the escape.
+    var e = parseAndCatch("""
+        {"s":"\\x"}""");
+    assertEquals(e.getMessage(), "Invalid escape [\\x] at path [$.s] position [6]");
   }
 
   @Test
   public void truncatedUnicodeEscapeRejected() {
-    var e = parseAndCatch("{\"s\":\"\\u00\"}");
-    assertTrue(e.getMessage().contains("Truncated") || e.getMessage().contains("Invalid"));
+    // Use case: A unicode escape cut short by the closing quote is rejected, naming the character found where a hex
+    // digit belongs.
+    var e = parseAndCatch("""
+        {"s":"\\u00"}""");
+    assertTrue(e.getMessage().startsWith("Invalid hex digit [\"] in \\u escape at path ["), e.getMessage());
   }
 
   @Test
   public void loneHighSurrogateRejected() {
-    var e = parseAndCatch("{\"s\":\"\\uD83D\"}");
-    assertTrue(e.getMessage().contains("Lone high surrogate"));
+    // Use case: A high surrogate escape with no low surrogate after it is rejected, naming the surrogate.
+    var e = parseAndCatch("""
+        {"s":"\\uD83D"}""");
+    assertEquals(e.getMessage(), "Lone high surrogate [\\ud83d] at path [$.s] position [12]");
   }
 
   @Test
   public void numberDotWithoutFractionRejected() {
-    var e = parseAndCatch("{\"d\":1.}");
-    assertTrue(e.getMessage().contains("fractional"));
+    // Use case: A number with a decimal point and no digits after it is rejected.
+    var e = parseAndCatch("""
+        {"d":1.}""");
+    assertTrue(e.getMessage().startsWith("Number has [.] with no fractional digits at path ["), e.getMessage());
   }
 
   @Test
   public void numberExponentWithoutDigitsRejected() {
-    var e = parseAndCatch("{\"d\":1e}");
-    assertTrue(e.getMessage().contains("exponent"));
+    // Use case: A number with an exponent marker and no exponent digits is rejected.
+    var e = parseAndCatch("""
+        {"d":1e}""");
+    assertTrue(e.getMessage().startsWith("Number has exponent marker with no exponent digits at path ["), e.getMessage());
   }
 
   @Test
   public void unterminatedObjectRejected() {
-    var e = parseAndCatch("{\"a\":1");
-    assertTrue(e.getMessage().contains("Unterminated") || e.getMessage().contains("Expected"));
+    // Use case: A document that ends before the object's closing brace is rejected as an unterminated object.
+    var e = parseAndCatch("""
+        {"a":1""");
+    assertEquals(e.getMessage(), "Unterminated object at path [$] position [6]");
   }
 
   @Test
   public void unterminatedArrayRejected() {
-    var e = parseAndCatch("{\"xs\":[1,2");
-    assertTrue(e.getMessage().contains("Unterminated") || e.getMessage().contains("Expected"));
+    // Use case: A document that ends before an array's closing bracket is rejected as an unterminated array.
+    var e = parseAndCatch("""
+        {"xs":[1,2""");
+    assertEquals(e.getMessage(), "Unterminated array at path [$.xs] position [10]");
   }
 
   @Test
   public void nullInputRejected() {
+    // Use case: A null string input is rejected with an error saying so, not a null pointer failure.
     var e = expectThrows(JSONProcessingException.class,
         () -> new JSONParser().parse((String) null, new AnyObjectObserver()));
-    assertTrue(e.getMessage().contains("Input string is null"));
+    assertEquals(e.getMessage(), "Input string is null");
   }
 
   @Test
   public void nullBytesRejected() {
+    // Use case: A null byte-array input is rejected with an error saying so, not a null pointer failure.
     var e = expectThrows(JSONProcessingException.class,
         () -> new JSONParser().parse((byte[]) null, new AnyObjectObserver()));
-    assertTrue(e.getMessage().contains("Input bytes are null"));
+    assertEquals(e.getMessage(), "Input bytes are null");
   }
 
   @Test
   public void nullObserverRejected() {
+    // Use case: A null observer is rejected with an error saying so, not a null pointer failure.
     var e = expectThrows(JSONProcessingException.class,
         () -> new JSONParser().parse("{}", null));
-    assertTrue(e.getMessage().contains("Observer is null"));
+    assertEquals(e.getMessage(), "Observer is null");
   }
 
   @Test
   public void maxNestingDepthEnforced() {
+    // Use case: A document nested deeper than the default limit is rejected with the nesting-depth error.
     StringBuilder open = new StringBuilder();
     StringBuilder close = new StringBuilder();
     for (int i = 0; i < 70; i++) {
@@ -138,6 +160,6 @@ public class JSONParserErrorsTest {
     }
     open.append("1");
     var e = parseAndCatch(open.append(close).toString());
-    assertTrue(e.getMessage().contains("Maximum nesting depth"));
+    assertTrue(e.getMessage().startsWith("Maximum nesting depth [64] exceeded at path ["), e.getMessage());
   }
 }

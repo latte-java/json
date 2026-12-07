@@ -13,16 +13,19 @@ import static org.testng.Assert.*;
 public class SkipObserverTest {
   @Test
   public void skipObserverIsSingleton() {
+    // Use case: The skip observer is published as one shared instance.
     assertSame(SkipObserver.INSTANCE, SkipObserver.INSTANCE);
   }
 
   @Test
   public void skipArrayObserverIsSingleton() {
+    // Use case: The skip array observer is published as one shared instance.
     assertSame(SkipArrayObserver.INSTANCE, SkipArrayObserver.INSTANCE);
   }
 
   @Test
   public void skipObserverScalarCallbacksAreNoOps() {
+    // Use case: Every value callback is accepted without effect and the observer finishes with nothing.
     var s = SkipObserver.INSTANCE;
     s.string("a", "v");
     s.integer("b", 1L);
@@ -37,16 +40,19 @@ public class SkipObserverTest {
 
   @Test
   public void skipObserverBeginObjectReturnsSkipObserver() {
+    // Use case: A nested object under a skipped key is skipped by the same shared instance.
     assertSame(SkipObserver.INSTANCE.beginObject("x"), SkipObserver.INSTANCE);
   }
 
   @Test
   public void skipObserverBeginArrayReturnsSkipArrayObserver() {
+    // Use case: A nested array under a skipped key is skipped by the shared array instance.
     assertSame(SkipObserver.INSTANCE.beginArray("x"), SkipArrayObserver.INSTANCE);
   }
 
   @Test
   public void skipArrayObserverScalarCallbacksAreNoOps() {
+    // Use case: Every element callback is accepted without effect and the observer finishes with nothing.
     var s = SkipArrayObserver.INSTANCE;
     s.string("v");
     s.integer(1L);
@@ -61,11 +67,13 @@ public class SkipObserverTest {
 
   @Test
   public void skipArrayObserverBeginObjectReturnsSkipObserver() {
+    // Use case: An object element of a skipped array is skipped by the shared object instance.
     assertSame(SkipArrayObserver.INSTANCE.beginObject(), SkipObserver.INSTANCE);
   }
 
   @Test
   public void skipArrayObserverBeginArrayReturnsSkipArrayObserver() {
+    // Use case: An array element of a skipped array is skipped by the same shared instance.
     assertSame(SkipArrayObserver.INSTANCE.beginArray(), SkipArrayObserver.INSTANCE);
   }
 }

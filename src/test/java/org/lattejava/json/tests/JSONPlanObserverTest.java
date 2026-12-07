@@ -136,30 +136,24 @@ public class JSONPlanObserverTest {
 
   @Test
   public void scalarWhereArrayExpectedThrows() {
-    // Use case: A scalar where the plan expects an array fails the parse.
+    // Use case: A scalar where the plan expects an array fails the parse with an error naming the JSON kind found and
+    // the type expected.
     var plan = JSONPlan.map(k -> k, k -> k, JSONPlan.list(intLeaf()));
-    try {
-      new JSONParser().parse("""
-          {"a":5}""", new JSONPlanMapObserver<>(plan));
-      fail("expected JSONProcessingException");
-    } catch (JSONProcessingException expected) {
-      assertTrue(expected.getMessage().contains("[List<java.lang.Integer>]"), expected.getMessage());
-    }
+    var e = expectThrows(JSONProcessingException.class, () -> new JSONParser().parse("""
+        {"a":5}""", new JSONPlanMapObserver<>(plan)));
+    assertEquals(e.getMessage(), "unexpected JSON number for Map value type [List<java.lang.Integer>]");
   }
 
   @Test
   public void arrayWhereScalarExpectedThrows() {
-    // Use case: An array where the plan expects a scalar fails the parse.
+    // Use case: An array where the plan expects a scalar fails the parse with an error naming the JSON kind found and
+    // the type expected.
     var plan = JSONPlan.map(k -> k, k -> k, intLeaf());
-    try {
-      new JSONParser().parse("""
-          {
-            "a": [1]
-          }""", new JSONPlanMapObserver<>(plan));
-      fail("expected JSONProcessingException");
-    } catch (JSONProcessingException expected) {
-      assertTrue(expected.getMessage().contains("[java.lang.Integer]"), expected.getMessage());
-    }
+    var e = expectThrows(JSONProcessingException.class, () -> new JSONParser().parse("""
+        {
+          "a": [1]
+        }""", new JSONPlanMapObserver<>(plan)));
+    assertEquals(e.getMessage(), "unexpected JSON array for Map value type [java.lang.Integer]");
   }
 
   @Test
@@ -179,31 +173,25 @@ public class JSONPlanObserverTest {
 
   @Test
   public void wrongScalarKindInArrayThrows() {
-    // Use case: An array element of the wrong scalar type fails the parse.
+    // Use case: An array element of the wrong scalar type fails the parse with an error naming the JSON kind found and
+    // the type expected.
     var plan = JSONPlan.map(k -> k, k -> k, JSONPlan.list(intLeaf()));
-    try {
-      new JSONParser().parse("""
-          {
-            "a": ["x"]
-          }""", new JSONPlanMapObserver<>(plan));
-      fail("expected JSONProcessingException");
-    } catch (JSONProcessingException expected) {
-      assertTrue(expected.getMessage().contains("element type [java.lang.Integer]"), expected.getMessage());
-    }
+    var e = expectThrows(JSONProcessingException.class, () -> new JSONParser().parse("""
+        {
+          "a": ["x"]
+        }""", new JSONPlanMapObserver<>(plan)));
+    assertEquals(e.getMessage(), "unexpected JSON string for element type [java.lang.Integer]");
   }
 
   @Test
   public void scalarWhereNestedArrayExpectedThrows() {
-    // Use case: A scalar where the plan expects a nested array fails the parse.
+    // Use case: A scalar where the plan expects a nested array fails the parse with an error naming the JSON kind found
+    // and the type expected.
     var plan = JSONPlan.map(k -> k, k -> k, JSONPlan.list(JSONPlan.list(intLeaf())));
-    try {
-      new JSONParser().parse("""
-          {
-            "a": [1]
-          }""", new JSONPlanMapObserver<>(plan));
-      fail("expected JSONProcessingException");
-    } catch (JSONProcessingException expected) {
-      assertTrue(expected.getMessage().contains("element type [List<java.lang.Integer>]"), expected.getMessage());
-    }
+    var e = expectThrows(JSONProcessingException.class, () -> new JSONParser().parse("""
+        {
+          "a": [1]
+        }""", new JSONPlanMapObserver<>(plan)));
+    assertEquals(e.getMessage(), "unexpected JSON number for element type [List<java.lang.Integer>]");
   }
 }

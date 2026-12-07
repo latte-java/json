@@ -44,14 +44,12 @@ public class JSONWriterTest {
 
   @Test
   public void anyMemberRejectsUnsupportedType() {
-    // Use case: A dynamic value of an unsupported type fails the write.
+    // Use case: A dynamic value of an unsupported type fails the write with an error naming the type.
     JSONWriter w = JSONWriter.acquire(true);
     w.beginObject();
     try {
-      w.any("bad", new Object());
-      fail("Expected JSONProcessingException");
-    } catch (JSONProcessingException expected) {
-      assertTrue(expected.getMessage().contains("Unsupported catch-all value type"));
+      var e = expectThrows(JSONProcessingException.class, () -> w.any("bad", new Object()));
+      assertEquals(e.getMessage(), "Unsupported catch-all value type [class java.lang.Object]");
     } finally {
       w.finishBytes();
     }
