@@ -120,7 +120,7 @@ Both main and test source roots have a `module-info.java`. The test module is `o
 
 Authoritative rules live in `.claude/rules/` (auto-loaded for `**/*.java`):
 
-- `code-conventions.md` — acronyms stay uppercase (`JSONProcessor`, not `JsonProcessor`), alphabetization defaults, in-class member order, prefer module imports
-- `error-messages.md` — wrap runtime values in `[brackets]` in exception messages, log lines, and `toString()` output (not single or double quotes)
+- `java-code-conventions.md` — acronyms stay uppercase (`JSONProcessor`, not `JsonProcessor`), alphabetization defaults, in-class member order, prefer module imports
+- `java-error-messages.md` — wrap runtime values in `[brackets]` in exception messages, log lines, and `toString()` output (not single or double quotes)
 
 Don't reintroduce title-cased acronyms or quoted error values — both are inconsistent with the existing code.
