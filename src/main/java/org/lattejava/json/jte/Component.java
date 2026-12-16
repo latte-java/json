@@ -29,11 +29,9 @@ public final class Component {
   private final boolean ignore;
   private final InstantFormat instant;
   private final String name;
-  private final boolean omitEmpty;
   private final boolean raw;
   private final String read;
   private final boolean readOnly;
-  private final boolean singleValueAsArray;
   private final TypeView type;
   private final String wireKey;
   private final String write;
@@ -62,8 +60,6 @@ public final class Component {
     this.writeOnly = field != null && field.writeOnly();
     this.format = field == null ? "" : field.format();
     this.instant = field == null ? InstantFormat.ISO : field.instant();
-    this.omitEmpty = field != null && field.omitEmpty();
-    this.singleValueAsArray = field != null && field.singleValueAsArray();
     this.hasReader = !read.isEmpty();
     this.hasWriter = true;
     this.write = "";
@@ -99,8 +95,6 @@ public final class Component {
     this.writeOnly = field != null && field.writeOnly();
     this.format = field == null ? "" : field.format();
     this.instant = field == null ? InstantFormat.ISO : field.instant();
-    this.omitEmpty = field != null && field.omitEmpty();
-    this.singleValueAsArray = field != null && field.singleValueAsArray();
   }
 
   /**
@@ -163,19 +157,9 @@ public final class Component {
     return !format.isEmpty();
   }
 
-  /** Whether an empty collection is omitted from the output entirely; see {@code @JSONField(omitEmpty)}. */
-  public boolean isOmitEmpty() {
-    return omitEmpty;
-  }
-
   /** Whether this member is the {@code @JSONRaw} receiver: no wire key, never serialized, set from the object span. */
   public boolean isRaw() {
     return raw;
-  }
-
-  /** Whether a bare JSON scalar is read as a one-element collection; see {@code @JSONField(singleValueAsArray)}. */
-  public boolean isSingleValueAsArray() {
-    return singleValueAsArray;
   }
 
   public String name() {

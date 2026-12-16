@@ -69,8 +69,6 @@
       case ${i} -> this.${comps.get(i).name()} = ${comps.get(i).formatterField()}.parse(value, ${comps.get(i).formatType()}::from);
 @elseif(comps.get(i).deserialize() && (comps.get(i).type().isStringForm() || comps.get(i).type().isStringConvertible()) && !comps.get(i).isEpochInstant())
       case ${i} -> this.${comps.get(i).name()} = @template.fromString(type = comps.get(i).type(), expr = "value");
-@elseif(comps.get(i).deserialize() && comps.get(i).isSingleValueAsArray())
-      case ${i} -> this.${comps.get(i).name()} = new @if(comps.get(i).type().isSet())java.util.LinkedHashSet@elsejava.util.ArrayList@endif<>(java.util.List.of(@template.fromString(type = comps.get(i).type().element(), expr = "value")));
 @endif
 @endfor
       @template.defaultArmInt(view = view, shape = "string")
@@ -186,8 +184,6 @@
       case "${c.wireKey()}" -> this.${c.name()} = ${c.formatterField()}.parse(value, ${c.formatType()}::from);
 @elseif(c.deserialize() && (c.type().isStringForm() || c.type().isStringConvertible()) && !c.isEpochInstant())
       case "${c.wireKey()}" -> this.${c.name()} = @template.fromString(type = c.type(), expr = "value");
-@elseif(c.deserialize() && c.isSingleValueAsArray())
-      case "${c.wireKey()}" -> this.${c.name()} = new @if(c.type().isSet())java.util.LinkedHashSet@elsejava.util.ArrayList@endif<>(java.util.List.of(@template.fromString(type = c.type().element(), expr = "value")));
 @endif
 @endfor
       @template.defaultArm(view = view, value = "value")

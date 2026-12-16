@@ -193,42 +193,9 @@ public abstract class AbstractValidator {
       return false;
     }
     if (policy.ignore() && (!policy.name().isEmpty() || !policy.format().isEmpty()
-        || policy.readOnly() || policy.writeOnly() || policy.instant() != InstantFormat.ISO || policy.asString()
-        || policy.omitEmpty() || policy.singleValueAsArray())) {
+        || policy.readOnly() || policy.writeOnly() || policy.instant() != InstantFormat.ISO || policy.asString())) {
       error(at, "@JSONField member [" + name + "] combines ignore with another attribute, which has no effect");
       return false;
-    }
-    if (policy.omitEmpty() && !mt.isCollection()) {
-      error(at, "@JSONField(omitEmpty) on member [" + name + "] requires a List, Set, or Map type, not ["
-          + mt.name() + "]");
-      return false;
-    }
-    if (policy.omitEmpty() && policy.writeOnly()) {
-      error(at, "@JSONField member [" + name + "] combines omitEmpty with writeOnly; omitEmpty affects only "
-          + "serialization, which a writeOnly member never undergoes");
-      return false;
-    }
-    if (policy.singleValueAsArray()) {
-      if (!mt.isList() && !mt.isSet()) {
-        error(at, "@JSONField(singleValueAsArray) on member [" + name + "] requires a List or Set type, not ["
-            + mt.name() + "]");
-        return false;
-      }
-      if (policy.readOnly()) {
-        error(at, "@JSONField member [" + name + "] combines singleValueAsArray with readOnly; "
-            + "singleValueAsArray affects only deserialization, which a readOnly member never undergoes");
-        return false;
-      }
-      // isStringForm is what a JSON string reads into and what isSupportedComponentType admits, so anything
-      // passing here also survives validateCollectionTree. String-convertible elements never reach codegen:
-      // asString converts a member's own type, never its elements.
-      TypeView element = mt.element();
-      if (element == null || !element.isStringForm()) {
-        error(at, "@JSONField(singleValueAsArray) on member [" + name + "] requires a String, enum, UUID, or "
-            + "java.time element type; the scalar form is read from a JSON string, so ["
-            + (element == null ? "?" : element.name()) + "] elements have no scalar reading");
-        return false;
-      }
     }
     if (policy.asString() && (!policy.format().isEmpty() || policy.instant() != InstantFormat.ISO)) {
       error(at, "@JSONField member [" + name + "] sets asString with format or instant; those apply to java.time "

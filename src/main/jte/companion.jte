@@ -101,9 +101,9 @@ public final class ${view.companionName()} implements JSONObserver<${view.simple
 @elseif(c.isEpochInstant())
     w.integer("${c.wireKey()}", value.${c.read()} == null ? null : value.${c.read()}.${c.epochMethod()}());
 @elseif(c.type().isList() || c.type().isSet() || (c.type().isMap() && !c.type().isDynamicMap()))
-    if (value.${c.read()} == null) { w.nullValue("${c.wireKey()}"); } else@if(c.isOmitEmpty()) if (!value.${c.read()}.isEmpty())@endif { w.key("${c.wireKey()}"); JSONPlan.writeInto(w, ${c.name()}$plan, value.${c.read()}); }
+    if (value.${c.read()} == null) { w.nullValue("${c.wireKey()}"); } else { w.key("${c.wireKey()}"); JSONPlan.writeInto(w, ${c.name()}$plan, value.${c.read()}); }
 @elseif(c.type().isDynamicMap())
-    if (value.${c.read()} == null) { w.nullValue("${c.wireKey()}"); } else@if(c.isOmitEmpty()) if (!value.${c.read()}.isEmpty())@endif { w.key("${c.wireKey()}"); ${c.name()}Write(w, value.${c.read()}); }
+    if (value.${c.read()} == null) { w.nullValue("${c.wireKey()}"); } else { w.key("${c.wireKey()}"); ${c.name()}Write(w, value.${c.read()}); }
 @elseif(c.type().hasCompanion())
     if (value.${c.read()} == null) { w.nullValue("${c.wireKey()}"); } else { w.key("${c.wireKey()}"); ${c.type().nestedCompanion()}.write(w, value.${c.read()}); }
 @else

@@ -55,7 +55,7 @@ Records, classes (with a `@JSONConstructor`, a `@JSONBuilder`, or bean accessors
 | Annotation         | Applies to                  | Purpose                                                                                                                             |
 |--------------------|-----------------------------|-------------------------------------------------------------------------------------------------------------------------------------|
 | `@JSON`            | type                        | Marks a type for code generation. Options: `naming` (default `IDENTITY`), `omitNulls` (default `true`), `strict` (default `false`). |
-| `@JSONField`       | member                      | Per-member config: `name`, `ignore`, `format`, `instant`, `readOnly`, `writeOnly`, `asString`, `omitEmpty`, `singleValueAsArray`.   |
+| `@JSONField`       | member                      | Per-member config: `name`, `ignore`, `format`, `instant`, `readOnly`, `writeOnly`, `asString`.                                      |
 | `@JSONCatchAll`    | `Map<String, Object>` field | Bucket that collects unknown JSON keys.                                                                                             |
 | `@JSONConstructor` | constructor                 | The constructor to use when deserializing a non-record class.                                                                       |
 | `@JSONBuilder`     | static factory method       | The no-argument factory returning a builder to deserialize an immutable class through.                                              |
@@ -119,8 +119,6 @@ Deserialization rejects any top-level value that is not a JSON object. Top-level
 | Option               | Applies to           | Effect                                                                                              |
 |----------------------|----------------------|-----------------------------------------------------------------------------------------------------|
 | `asString`           | any unsupported type | Carry the member as a JSON string, read through its `public T(String)` constructor or `public static T of(String)` factory and written through `toString()`. Opt-in only — never inferred. |
-| `omitEmpty`          | `List`/`Set`/`Map`   | Omit the member entirely when the collection is empty, rather than writing `[]` or `{}`.            |
-| `singleValueAsArray` | `List`/`Set`         | Accept a bare JSON string where an array is expected, reading it as a one-element collection. Deserialize-only — serialization always writes an array. |
 
 ### Parse-time defense
 
