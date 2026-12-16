@@ -13,15 +13,15 @@ import static org.testng.Assert.*;
  * Drives every {@code JSONParserConfig} cap through a generated companion, at the limit and one over.
  */
 public class CompanionCapsCodegenTest {
-  private static ProcessorHarness.Result collectionPolicy;
+  private static ProcessorHarness.Result builders;
 
-  /** Parses a {@code Claims} with one cap set, unwrapping the reflection wrapper. */
+  /** Parses a {@code Token} with one cap set, unwrapping the reflection wrapper. */
   private static Object parse(URLClassLoader loader, String json, String cap, int value) throws Throwable {
-    Class<?> configClass = loader.loadClass("demo.collectionpolicy.json.JSONParserConfig");
+    Class<?> configClass = loader.loadClass("demo.builders.json.JSONParserConfig");
     Object builder = configClass.getMethod("builder").invoke(null);
     builder.getClass().getMethod(cap, int.class).invoke(builder, value);
     Object config = builder.getClass().getMethod("build").invoke(builder);
-    Method fromJSON = loader.loadClass("demo.internal.ClaimsJSON").getMethod("fromJSON", String.class, configClass);
+    Method fromJSON = loader.loadClass("demo.internal.TokenJSON").getMethod("fromJSON", String.class, configClass);
     try {
       return fromJSON.invoke(null, json, config);
     } catch (InvocationTargetException e) {
@@ -34,9 +34,9 @@ public class CompanionCapsCodegenTest {
                                                            String message) throws Throwable {
     // Use case: A cap passed to a generated companion admits a document exactly at the limit and rejects one past it
     // with an error naming the cap.
-    try (var loader = (URLClassLoader) collectionPolicy.loader()) {
+    try (var loader = (URLClassLoader) builders.loader()) {
       // Exactly at the limit.
-      assertEquals(loader.loadClass("demo.Claims").getMethod("iss").invoke(parse(loader, atLimit, cap, value)), "i");
+      assertEquals(loader.loadClass("demo.Token").getMethod("id").invoke(parse(loader, atLimit, cap, value)), "i");
 
       // One over.
       Throwable thrown = expectThrows(Throwable.class, () -> parse(loader, over, cap, value));
@@ -51,41 +51,41 @@ public class CompanionCapsCodegenTest {
     return new Object[][]{
         {"maxArrayElements", 2, """
             {
-              "aud": ["a", "b"],
-              "iss": "i"
+              "tags": ["a", "b"],
+              "id": "i"
             }""", """
             {
-              "aud": ["a", "b", "c"],
-              "iss": "i"
+              "tags": ["a", "b", "c"],
+              "id": "i"
             }""", "Array exceeds maxArrayElements [2]"},
         {"maxNestingDepth", 2, """
             {
-              "dynamic": {"k": "v"},
-              "iss": "i"
+              "extra": {"k": "v"},
+              "id": "i"
             }""", """
             {
-              "dynamic": {
+              "extra": {
                 "k": {}
               },
-              "iss": "i"
+              "id": "i"
             }""", "Maximum nesting depth [2] exceeded"},
         {"maxNumberLength", 3, """
             {
-              "dynamic": {"n": 123},
-              "iss": "i"
+              "extra": {"n": 123},
+              "id": "i"
             }""", """
             {
-              "dynamic": {"n": 1234},
-              "iss": "i"
+              "extra": {"n": 1234},
+              "id": "i"
             }""", "Number digit-run exceeds maxNumberLength [3]"},
         {"maxObjectMembers", 2, """
             {
-              "aud": "a",
-              "iss": "i"
+              "tags": ["a"],
+              "id": "i"
             }""", """
             {
-              "aud": "a",
-              "iss": "i",
+              "tags": ["a"],
+              "id": "i",
               "unknown": 1
             }""", "Object exceeds maxObjectMembers [2]"}
     };
@@ -93,7 +93,7 @@ public class CompanionCapsCodegenTest {
 
   @BeforeClass
   public void compileOnce() throws Exception {
-    collectionPolicy = ProcessorHarness.compile("collectionpolicy");
-    assertTrue(collectionPolicy.success(), "fixture compile must succeed; " + collectionPolicy.diagnostics());
+    builders = ProcessorHarness.compile("builders");
+    assertTrue(builders.success(), "fixture compile must succeed; " + builders.diagnostics());
   }
 }
