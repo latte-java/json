@@ -24,7 +24,8 @@ public final class CompanionWriter extends AbstractWriter {
   }
 
   public void write(TypeElement type, ModuleElement module) {
-    String internalPkg = module.getQualifiedName() + ".internal";
+    String internalPkg = HelperEmitter.internalPackage(module);
+    String publicPkg = HelperEmitter.publicPackage(module);
     String companionPkg = internalPackageOf(type);
     String simpleName = type.getSimpleName().toString();
     String companion = simpleName + "JSON";
@@ -34,7 +35,8 @@ public final class CompanionWriter extends AbstractWriter {
     List<Component> components = new ArrayList<>();
     Set<String> enumImports = new TreeSet<>();
     boolean bean = members.isBean(type);
-    if (bean) {
+    List<ExecutableElement> builders = members.jsonBuilders(type);
+    if (bean || !builders.isEmpty()) {
       for (ClassMemberDiscovery.BeanProperty p : members.discoverProperties(type)) {
         Component c = new Component(processingEnv, p.name(), p.type(), p.config(), naming, p.read(), p.write(), p.writeSetter());
         components.add(c);
@@ -60,9 +62,10 @@ public final class CompanionWriter extends AbstractWriter {
       discriminatorValue = ProcessorFacts.discriminatorValue(type);
     }
 
-    CompanionView view = new CompanionView(companionPkg, internalPkg, qualifiedType, simpleName, companion,
+    CompanionView view = new CompanionView(companionPkg, internalPkg, publicPkg, qualifiedType, simpleName, companion,
         ProcessorFacts.omitNulls(type), ProcessorFacts.strict(type), List.copyOf(enumImports), components,
-        discriminatorKey, discriminatorValue, bean);
+        discriminatorKey, discriminatorValue, bean,
+        builders.isEmpty() ? "" : builders.getFirst().getSimpleName().toString());
     String source = JTEEngine.render("companion.jte", Map.of("view", view));
 
     writeSource(companionPkg, companion, source, type);

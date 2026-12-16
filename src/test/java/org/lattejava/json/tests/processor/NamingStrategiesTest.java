@@ -4,7 +4,6 @@
  */
 package org.lattejava.json.tests.processor;
 
-import module java.base;
 import module org.lattejava.json;
 import module org.testng;
 

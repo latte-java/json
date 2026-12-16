@@ -84,6 +84,14 @@ public non-sealed interface JSONObserver<T> extends JSONObjectHandler {
 
   T finish();
 
+  /**
+   * Whether an unknown key this observer has already been given equals {@code key}. Asked only when
+   * {@link #tracksUnknownKeys()} is {@code true}, and only under a duplicate-key policy that needs the answer.
+   */
+  default boolean hasUnknownKey(String key) {
+    return false;
+  }
+
   void integer(String key, long value);
 
   default void integer(int field, long value) {
@@ -115,6 +123,16 @@ public non-sealed interface JSONObserver<T> extends JSONObjectHandler {
 
   default void string(int field, String value) {
     throw new JSONProcessingException("Unexpected typed dispatch for field [" + field + "]");
+  }
+
+  /**
+   * Whether this observer can answer {@link #hasUnknownKey(String)} from the keys it has stored. An observer that
+   * keeps every unknown key in a map already holds what duplicate detection needs, so the parser asks it instead of
+   * building a second set; it also sees duplicates the parser cannot, such as two spellings of one converted map key.
+   * Defaults to {@code false}, which leaves the tracking to the parser.
+   */
+  default boolean tracksUnknownKeys() {
+    return false;
   }
 
   void array(String key, Object value);

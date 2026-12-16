@@ -80,6 +80,12 @@ public final class JSONPlanMapObserver<K, V> implements JSONObserver<Map<K, V>> 
     return map;
   }
 
+  /** Compares converted keys, so two spellings of one {@code UUID} or enum constant count as the same key. */
+  @Override
+  public boolean hasUnknownKey(String key) {
+    return map.containsKey(keyReader.apply(key));
+  }
+
   @Override
   public void integer(String key, long value) {
     if (child instanceof JSONPlan.ScalarLeaf<?> leaf && leaf.fromInteger() != null) {
@@ -106,6 +112,11 @@ public final class JSONPlanMapObserver<K, V> implements JSONObserver<Map<K, V>> 
       return;
     }
     throw unexpected("string");
+  }
+
+  @Override
+  public boolean tracksUnknownKeys() {
+    return true;
   }
 
   @SuppressWarnings("unchecked")

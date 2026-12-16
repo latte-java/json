@@ -18,7 +18,14 @@ public class UnknownKeyPolicyTest {
       Class<?> userClass = loader.loadClass("demo.User");
       Class<?> userJson  = loader.loadClass("demo.internal.UserJSON");
       Object parsed = userJson.getMethod("fromJSON", String.class)
-          .invoke(null, "{\"name\":\"Z\",\"age\":1,\"email\":\"z@z\",\"extra\":\"ignored\",\"more\":5}");
+          .invoke(null, """
+              {
+                "name": "Z",
+                "age": 1,
+                "email": "z@z",
+                "extra": "ignored",
+                "more": 5
+              }""");
       assertEquals(userClass.getMethod("name").invoke(parsed), "Z");
       assertEquals(userClass.getMethod("age").invoke(parsed), 1);
       assertEquals(userClass.getMethod("email").invoke(parsed), "z@z");
@@ -34,7 +41,16 @@ public class UnknownKeyPolicyTest {
       Class<?> userJson  = loader.loadClass("demo.internal.UserJSON");
       // f1..f4 are unknown and travel the skip path; well-formed literals and numbers must still skip cleanly.
       Object parsed = userJson.getMethod("fromJSON", String.class)
-          .invoke(null, "{\"name\":\"Z\",\"f1\":true,\"f2\":false,\"f3\":null,\"age\":1,\"f4\":-12.5e3,\"email\":\"z@z\"}");
+          .invoke(null, """
+              {
+                "name": "Z",
+                "f1": true,
+                "f2": false,
+                "f3": null,
+                "age": 1,
+                "f4": -12.5e3,
+                "email": "z@z"
+              }""");
       assertEquals(userClass.getMethod("name").invoke(parsed), "Z");
       assertEquals(userClass.getMethod("age").invoke(parsed), 1);
       assertEquals(userClass.getMethod("email").invoke(parsed), "z@z");
@@ -50,11 +66,21 @@ public class UnknownKeyPolicyTest {
       // A skipped unknown value is held to the same literal/number grammar as a parsed one — the skip path
       // no longer waves through malformed literals or numbers just because the key is unknown.
       for (String json : new String[]{
-          "{\"name\":\"Z\",\"junk\":trXX,\"age\":1,\"email\":\"z@z\"}",   // literal that is not [true]
-          "{\"name\":\"Z\",\"junk\":nul,\"age\":1,\"email\":\"z@z\"}",     // truncated [null]
-          "{\"name\":\"Z\",\"junk\":1.2.3,\"age\":1,\"email\":\"z@z\"}",   // number with a second [.]
-          "{\"name\":\"Z\",\"junk\":--5,\"age\":1,\"email\":\"z@z\"}",     // doubled sign
-          "{\"name\":\"Z\",\"junk\":01,\"age\":1,\"email\":\"z@z\"}"}) {   // leading zero
+          """
+              {"name":"Z","junk":trXX,"age":1,"email":"z@z"}""",   // literal that is not [true]
+          """
+              {"name":"Z","junk":nul,"age":1,"email":"z@z"}""",     // truncated [null]
+          """
+              {"name":"Z","junk":1.2.3,"age":1,"email":"z@z"}""",   // number with a second [.]
+          """
+              {"name":"Z","junk":--5,"age":1,"email":"z@z"}""",     // doubled sign
+          """
+              {
+                "name": "Z",
+                "junk": 01,
+                "age": 1,
+                "email": "z@z"
+              }"""}) {   // leading zero
         try {
           userJson.getMethod("fromJSON", String.class).invoke(null, json);
           fail("skip path must reject a malformed unknown value: " + json);
@@ -76,7 +102,23 @@ public class UnknownKeyPolicyTest {
       Class<?> userClass = loader.loadClass("demo.User");
       Class<?> userJson  = loader.loadClass("demo.internal.UserJSON");
       Object parsed = userJson.getMethod("fromJSON", String.class)
-          .invoke(null, "{\"name\":\"Z\",\"mystery\":{\"a\":1,\"deep\":{\"b\":[2,3]}},\"age\":1,\"things\":[1,{\"x\":\"y\"},[true,null]],\"email\":\"z@z\"}");
+          .invoke(null, """
+              {
+                "name": "Z",
+                "mystery": {
+                  "a": 1,
+                  "deep": {
+                    "b": [2, 3]
+                  }
+                },
+                "age": 1,
+                "things": [
+                  1,
+                  {"x": "y"},
+                  [true, null]
+                ],
+                "email": "z@z"
+              }""");
       assertEquals(userClass.getMethod("name").invoke(parsed), "Z");
       assertEquals(userClass.getMethod("age").invoke(parsed), 1);
       assertEquals(userClass.getMethod("email").invoke(parsed), "z@z");
@@ -91,7 +133,11 @@ public class UnknownKeyPolicyTest {
       Class<?> sc = loader.loadClass("demo.StrictUser");
       Class<?> sj = loader.loadClass("demo.internal.StrictUserJSON");
       Object parsed = sj.getMethod("fromJSON", String.class)
-          .invoke(null, "{\"name\":null,\"age\":1}");
+          .invoke(null, """
+              {
+                "name": null,
+                "age": 1
+              }""");
       assertNull(sc.getMethod("name").invoke(parsed),
           "explicit null for known nullable String field must set null, not throw");
       assertEquals(sc.getMethod("age").invoke(parsed), 1);
@@ -105,8 +151,18 @@ public class UnknownKeyPolicyTest {
     try (var loader = (URLClassLoader) r.loader()) {
       Class<?> sj = loader.loadClass("demo.internal.StrictUserJSON");
       for (String json : new String[]{
-          "{\"name\":\"Z\",\"age\":1,\"surprise\":{\"a\":1}}",
-          "{\"name\":\"Z\",\"age\":1,\"surprise\":[1,2]}"}) {
+          """
+              {
+                "name": "Z",
+                "age": 1,
+                "surprise": {"a": 1}
+              }""",
+          """
+              {
+                "name": "Z",
+                "age": 1,
+                "surprise": [1, 2]
+              }"""}) {
         try {
           sj.getMethod("fromJSON", String.class).invoke(null, json);
           fail("strict mode must reject an unknown key holding a compound value: " + json);
@@ -131,7 +187,12 @@ public class UnknownKeyPolicyTest {
       Class<?> sj = loader.loadClass("demo.internal.StrictUserJSON");
       try {
         sj.getMethod("fromJSON", String.class)
-          .invoke(null, "{\"name\":\"Z\",\"age\":1,\"surprise\":true}");
+          .invoke(null, """
+              {
+                "name": "Z",
+                "age": 1,
+                "surprise": true
+              }""");
         fail("strict mode must reject an unknown key");
       } catch (java.lang.reflect.InvocationTargetException e) {
         Throwable cause = e.getCause();
@@ -153,9 +214,29 @@ public class UnknownKeyPolicyTest {
       Class<?> sc = loader.loadClass("demo.StrictUser");
       Class<?> sj = loader.loadClass("demo.internal.StrictUserJSON");
       Object parsed = sj.getMethod("fromJSON", String.class)
-          .invoke(null, "{\"name\":\"Z\",\"age\":1}");
+          .invoke(null, """
+              {
+                "name": "Z",
+                "age": 1
+              }""");
       assertEquals(sc.getMethod("name").invoke(parsed), "Z");
       assertEquals(sc.getMethod("age").invoke(parsed), 1);
+    }
+  }
+
+  @Test
+  public void strictReportsAWrongTypedKnownKeyAsAMismatchNotAnUnknownKey() throws Exception {
+    var r = ProcessorHarness.compile("strict");
+    assertTrue(r.success(), r.diagnostics().toString());
+    try (var loader = (URLClassLoader) r.loader()) {
+      Class<?> sj = loader.loadClass("demo.internal.StrictUserJSON");
+      var e = expectThrows(InvocationTargetException.class,
+          () -> sj.getMethod("fromJSON", String.class).invoke(null, """
+              {
+                "name": "Z",
+                "age": "old"
+              }"""));
+      assertEquals(e.getCause().getMessage(), "Key [age] of type [StrictUser] cannot be read from a JSON string");
     }
   }
 }

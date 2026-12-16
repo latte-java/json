@@ -21,18 +21,25 @@ public final class Conversions {
   }
 
   /**
-   * Builds a {@code @JSONField(asString)} member's value from its JSON string form. {@code factory} is the target
-   * type's public single-{@code String} constructor, passed by codegen as a {@code Type::new} method reference, and
-   * {@code type} is that type's simple name for the message. Any failure the constructor raises is wrapped in
-   * {@link JSONProcessingException} so an arbitrary user type's parse failure surfaces exactly like a malformed
-   * {@code UUID} or {@code Instant} does.
+   * Builds a {@code @JSONField(asString)} member from its JSON string form. {@code factory} is the target type's
+   * {@code Type::new} or {@code Type::of} method reference; {@code type} names it for the message. Failures are
+   * wrapped in {@link JSONProcessingException} so they surface like a malformed {@code UUID} does.
+   *
+   * <p>A {@code null} return is a failure, not a value. A constructor cannot return null, but a static factory
+   * often uses it for "unrecognized", which would bind an invalid value as an absent one. JSON {@code null} binds
+   * directly and never reaches here.
    */
   public static <T> T fromString(Function<String, T> factory, String type, String value) {
+    T converted;
     try {
-      return factory.apply(value);
+      converted = factory.apply(value);
     } catch (RuntimeException e) {
-      throw new JSONProcessingException("Value [" + value + "] is not a valid " + type, e);
+      throw new JSONProcessingException("Value [" + value + "] is not a valid [" + type + "]", e);
     }
+    if (converted == null) {
+      throw new JSONProcessingException("Value [" + value + "] is not a valid [" + type + "]");
+    }
+    return converted;
   }
 
   /**
@@ -72,6 +79,15 @@ public final class Conversions {
       return Instant.parse(value);
     } catch (DateTimeException e) {
       throw new JSONProcessingException("Value [" + value + "] is not a valid Instant", e);
+    }
+  }
+
+  /** Builds an {@code Instant} from epoch seconds, rejecting a count outside the range {@code Instant} can hold. */
+  public static Instant toInstantOfEpochSecond(long value) {
+    try {
+      return Instant.ofEpochSecond(value);
+    } catch (DateTimeException e) {
+      throw new JSONProcessingException("Value [" + value + "] is out of range for [Instant]", e);
     }
   }
 

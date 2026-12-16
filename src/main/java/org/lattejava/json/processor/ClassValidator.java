@@ -13,7 +13,7 @@ import org.lattejava.json.JSONRaw;
 import org.lattejava.json.NamingStrategies;
 import org.lattejava.json.jte.TypeView;
 
-/** Validates an {@code @JSON} class — a JavaBean or a {@code @JSONConstructor}-bearing class. */
+/** Validates an {@code @JSON} class: a JavaBean, a {@code @JSONBuilder} class, or a {@code @JSONConstructor} class. */
 public final class ClassValidator extends AbstractValidator {
   private final ClassMemberDiscovery members;
 
@@ -23,7 +23,8 @@ public final class ClassValidator extends AbstractValidator {
   }
 
   public boolean validate(TypeElement type) {
-    boolean ok = members.isBean(type) ? validateBean(type) : validateClass(type);
+    boolean ok = members.isBean(type) ? validateBean(type)
+        : members.jsonBuilders(type).isEmpty() ? validateClass(type) : validateBuilder(type);
     return ok && requireDiscriminatorInterface(type);
   }
 
@@ -36,7 +37,99 @@ public final class ClassValidator extends AbstractValidator {
           + "] requires a public no-arg constructor, or a @JSONConstructor");
       return false;
     }
+    return validateProperties(type, members.discoverProperties(type));
+  }
+
+  private boolean validateBuilder(TypeElement type) {
+    List<ExecutableElement> factories = members.jsonBuilders(type);
+    if (factories.size() > 1 || !members.jsonConstructors(type).isEmpty()) {
+      error(type, "@JSON class [" + type.getQualifiedName() + "] declares more than one @JSONBuilder or "
+          + "@JSONConstructor; exactly one is allowed");
+      return false;
+    }
+    ExecutableElement factory = factories.getFirst();
+    var mods = factory.getModifiers();
+    TypeMirror returned = factory.getReturnType();
+    TypeElement builder = returned.getKind() == javax.lang.model.type.TypeKind.DECLARED ? ProcessorFacts.asTypeElement(returned) : null;
+    if (!mods.contains(javax.lang.model.element.Modifier.PUBLIC) || !mods.contains(javax.lang.model.element.Modifier.STATIC)
+        || !factory.getParameters().isEmpty() || builder == null) {
+      error(factory, "@JSONBuilder on [" + type.getQualifiedName() + "] must be a public static no-argument method "
+          + "returning the builder; the generated companion calls it from a separate package");
+      return false;
+    }
+    if (!builder.getModifiers().contains(javax.lang.model.element.Modifier.PUBLIC)) {
+      error(factory, "@JSONBuilder on [" + type.getQualifiedName() + "] returns [" + builder.getQualifiedName()
+          + "], which must be public; the generated companion calls its methods from a separate package");
+      return false;
+    }
+    var types = processingEnv.getTypeUtils();
+    boolean hasBuild = javax.lang.model.util.ElementFilter.methodsIn(builder.getEnclosedElements()).stream()
+        .anyMatch(m -> m.getSimpleName().contentEquals("build") && m.getParameters().isEmpty()
+            && m.getModifiers().contains(javax.lang.model.element.Modifier.PUBLIC)
+            && types.isSameType(types.erasure(m.getReturnType()), types.erasure(type.asType())));
+    if (!hasBuild) {
+      error(factory, "builder [" + builder.getQualifiedName() + "] must declare a public no-argument build() returning ["
+          + type.getQualifiedName() + "]");
+      return false;
+    }
+
     List<ClassMemberDiscovery.BeanProperty> properties = members.discoverProperties(type);
+    boolean ok = true;
+    for (ExecutableElement m : javax.lang.model.util.ElementFilter.methodsIn(builder.getEnclosedElements())) {
+      JSONField policy = m.getAnnotation(JSONField.class);
+      boolean annotated = policy != null || m.getAnnotation(JSONCatchAll.class) != null || m.getAnnotation(JSONRaw.class) != null;
+      if (annotated && (policy == null || !policy.ignore()) && properties.stream().noneMatch(p -> p.at().equals(m))) {
+        error(m, "builder method [" + m.getSimpleName() + "] on [" + builder.getQualifiedName() + "] is annotated as a JSON "
+            + "member but is not a public single-argument method returning the builder");
+        ok = false;
+      }
+    }
+
+    for (ClassMemberDiscovery.BeanProperty p : properties) {
+      JSONField policy = p.field() == null ? null : p.field().getAnnotation(JSONField.class);
+      if (p.raw() == null && p.read().isEmpty() && (policy == null || !policy.writeOnly())) {
+        error(p.at(), "no usable reader for builder method [" + p.name() + "] on [" + type.getQualifiedName()
+            + "]; add a getFoo()/isFoo()/foo()/public field, or mark the method @JSONField(writeOnly = true) or "
+            + "@JSONField(ignore = true)");
+        ok = false;
+      }
+    }
+
+    return ok && validateProperties(type, properties);
+  }
+
+  private boolean validateClass(TypeElement type) {
+    // Only reached for a class WITH @JSONConstructor; a no-@JSONConstructor class is a bean (validateBean).
+    List<ExecutableElement> ctors = members.jsonConstructors(type);
+    if (ctors.size() > 1) {
+      error(type, "@JSON class [" + type.getQualifiedName()
+          + "] has [" + ctors.size() + "] @JSONConstructor constructors; exactly one is allowed");
+      return false;
+    }
+    ExecutableElement ctor = ctors.getFirst();
+    if (!ctor.getModifiers().contains(javax.lang.model.element.Modifier.PUBLIC)) {
+      error(ctor, "@JSONConstructor on [" + type.getQualifiedName()
+          + "] must be public; the generated companion calls it from a separate package");
+      return false;
+    }
+    List<? extends VariableElement> params = ctor.getParameters();
+    boolean ok = validateMembers(type, params);
+    for (VariableElement p : params) {
+      JSONField pf = p.getAnnotation(JSONField.class);
+      // Mirrors Component.serialize() (!ignore && !writeOnly); no Component is built yet at validation time.
+      boolean serialized = pf == null || (!pf.ignore() && !pf.writeOnly());
+      if (serialized && p.getAnnotation(JSONCatchAll.class) == null && p.getAnnotation(JSONRaw.class) == null
+          && members.resolveRead(type, p).isEmpty()) {
+        error(p, "no usable reader for member [" + p.getSimpleName() + "] on [" + type.getQualifiedName()
+            + "]; add a getFoo()/isFoo()/foo()/public field, or mark the parameter @JSONField(writeOnly = true)");
+        ok = false;
+      }
+    }
+    return ok;
+  }
+
+  /** Validates the resolved properties of a JavaBean or of a {@code @JSONBuilder} class. */
+  private boolean validateProperties(TypeElement type, List<ClassMemberDiscovery.BeanProperty> properties) {
     if (properties.isEmpty()) {
       error(type, "@JSON class [" + type.getQualifiedName() + "] has no serializable properties");
       return false;
@@ -139,36 +232,6 @@ public final class ClassValidator extends AbstractValidator {
       error(type, "type [" + type.getQualifiedName() + "] declares [" + rawCount
           + "] @JSONRaw members; at most one is allowed");
       ok = false;
-    }
-    return ok;
-  }
-
-  private boolean validateClass(TypeElement type) {
-    // Only reached for a class WITH @JSONConstructor; a no-@JSONConstructor class is a bean (validateBean).
-    List<ExecutableElement> ctors = members.jsonConstructors(type);
-    if (ctors.size() > 1) {
-      error(type, "@JSON class [" + type.getQualifiedName()
-          + "] has [" + ctors.size() + "] @JSONConstructor constructors; exactly one is allowed");
-      return false;
-    }
-    ExecutableElement ctor = ctors.getFirst();
-    if (!ctor.getModifiers().contains(javax.lang.model.element.Modifier.PUBLIC)) {
-      error(ctor, "@JSONConstructor on [" + type.getQualifiedName()
-          + "] must be public; the generated companion calls it from a separate package");
-      return false;
-    }
-    List<? extends VariableElement> params = ctor.getParameters();
-    boolean ok = validateMembers(type, params);
-    for (VariableElement p : params) {
-      JSONField pf = p.getAnnotation(JSONField.class);
-      // Mirrors Component.serialize() (!ignore && !writeOnly); no Component is built yet at validation time.
-      boolean serialized = pf == null || (!pf.ignore() && !pf.writeOnly());
-      if (serialized && p.getAnnotation(JSONCatchAll.class) == null && p.getAnnotation(JSONRaw.class) == null
-          && members.resolveRead(type, p).isEmpty()) {
-        error(p, "no usable reader for member [" + p.getSimpleName() + "] on [" + type.getQualifiedName()
-            + "]; add a getFoo()/isFoo()/foo()/public field, or mark the parameter @JSONField(writeOnly = true)");
-        ok = false;
-      }
     }
     return ok;
   }

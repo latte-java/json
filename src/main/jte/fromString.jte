@@ -7,7 +7,7 @@
   } else if (type.isString()) {
     call = expr;
   } else if (type.isStringConvertible()) {
-    call = "Conversions.fromString(" + type.name() + "::new, \"" + type.simpleName() + "\", " + expr + ")";
+    call = "Conversions.fromString(" + type.name() + (type.hasStringConstructor() ? "::new" : "::of") + ", \"" + type.simpleName() + "\", " + expr + ")";
   } else {
     call = "Conversions.to" + type.simpleName() + "(" + expr + ")";
   }

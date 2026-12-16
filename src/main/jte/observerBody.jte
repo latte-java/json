@@ -38,6 +38,14 @@
   @Override public boolean dispatchUnknown() {
     return ${!view.catchAll().isEmpty() || view.strict()};
   }
+@if(!view.catchAll().isEmpty())
+  @Override public boolean hasUnknownKey(String key) {
+    return this.${view.catchAll()}.containsKey(key);
+  }
+  @Override public boolean tracksUnknownKeys() {
+    return true;
+  }
+@endif
   private static String keyName(int field) {
     return switch (field) {
 @for(int i = 0; i < comps.size(); i++)
@@ -63,19 +71,19 @@
       case ${i} -> this.${comps.get(i).name()} = @template.fromString(type = comps.get(i).type(), expr = "value");
 @endif
 @endfor
-      @template.defaultArmInt(view = view, value = "value")
+      @template.defaultArmInt(view = view, shape = "string")
     }
   }
   @Override public void integer(int field, long value) {
     switch (field) {
 @for(int i = 0; i < comps.size(); i++)
 @if(comps.get(i).deserialize() && comps.get(i).isEpochInstant())
-      case ${i} -> this.${comps.get(i).name()} = Instant.${comps.get(i).epochFactory()}(value);
+      case ${i} -> this.${comps.get(i).name()} = ${comps.get(i).epochFactory()}(value);
 @elseif(comps.get(i).deserialize() && comps.get(i).type().isNumeric())
       case ${i} -> this.${comps.get(i).name()} = @template.narrow(type = comps.get(i).type(), source = "integer");
 @endif
 @endfor
-      @template.defaultArmInt(view = view, value = "value")
+      @template.defaultArmInt(view = view, shape = "number")
     }
   }
   @Override public void bigInteger(int field, BigInteger value) {
@@ -85,7 +93,7 @@
       case ${i} -> this.${comps.get(i).name()} = @template.narrow(type = comps.get(i).type(), source = "bigInteger");
 @endif
 @endfor
-      @template.defaultArmInt(view = view, value = "value")
+      @template.defaultArmInt(view = view, shape = "number")
     }
   }
   @Override public void decimal(int field, BigDecimal value) {
@@ -95,7 +103,7 @@
       case ${i} -> this.${comps.get(i).name()} = @template.narrow(type = comps.get(i).type(), source = "decimal");
 @endif
 @endfor
-      @template.defaultArmInt(view = view, value = "value")
+      @template.defaultArmInt(view = view, shape = "number")
     }
   }
   @Override public void bool(int field, boolean value) {
@@ -105,7 +113,7 @@
       case ${i} -> this.${comps.get(i).name()} = value;
 @endif
 @endfor
-      @template.defaultArmInt(view = view, value = "value")
+      @template.defaultArmInt(view = view, shape = "boolean")
     }
   }
   @Override public void nullValue(int field) {
@@ -117,7 +125,7 @@
       case ${i} -> this.${comps.get(i).name()} = null;
 @endif
 @endfor
-      @template.defaultArmInt(view = view, value = "null")
+      @template.defaultArmInt(view = view, shape = "null")
     }
   }
   @Override public JSONObjectHandler beginObject(int field) {
@@ -132,13 +140,7 @@
 @endif
 @endfor
     }
-@if(!view.catchAll().isEmpty())
-    return new AnyObjectObserver();
-@elseif(view.strict())
-    throw new JSONProcessingException("Unknown JSON key [" + keyName(field) + "] for type [${view.simpleName()}]");
-@else
-    return SkipObserver.INSTANCE;
-@endif
+    throw new JSONProcessingException("Key [" + keyName(field) + "] of type [${view.simpleName()}] cannot be read from a JSON object");
   }
   @SuppressWarnings("unchecked")
   @Override public void object(int field, Object value) {
@@ -148,7 +150,7 @@
       case ${i} -> this.${comps.get(i).name()} = (@template.declType(type = comps.get(i).type())) value;
 @endif
 @endfor
-      @template.defaultArmInt(view = view, value = "value")
+      @template.defaultArmInt(view = view, shape = "object")
     }
   }
   @Override public JSONArrayObserver<?> beginArray(int field) {
@@ -159,13 +161,7 @@
 @endif
 @endfor
     }
-@if(!view.catchAll().isEmpty())
-    return new AnyArrayObserver();
-@elseif(view.strict())
-    throw new JSONProcessingException("Unknown JSON key [" + keyName(field) + "] for type [${view.simpleName()}]");
-@else
-    return SkipArrayObserver.INSTANCE;
-@endif
+    throw new JSONProcessingException("Key [" + keyName(field) + "] of type [${view.simpleName()}] cannot be read from a JSON array");
   }
   @SuppressWarnings("unchecked")
   @Override public void array(int field, Object value) {
@@ -175,7 +171,7 @@
       case ${i} -> this.${comps.get(i).name()} = (@template.declType(type = comps.get(i).type())) value;
 @endif
 @endfor
-      @template.defaultArmInt(view = view, value = "value")
+      @template.defaultArmInt(view = view, shape = "array")
     }
   }
   @Override public void string(String key, String value) {
@@ -197,7 +193,7 @@
     switch (key) {
 @for(Component c : view.typedComponents())
 @if(c.deserialize() && c.isEpochInstant())
-      case "${c.wireKey()}" -> this.${c.name()} = Instant.${c.epochFactory()}(value);
+      case "${c.wireKey()}" -> this.${c.name()} = ${c.epochFactory()}(value);
 @elseif(c.deserialize() && c.type().isNumeric())
       case "${c.wireKey()}" -> this.${c.name()} = @template.narrow(type = c.type(), source = "integer");
 @endif
@@ -323,6 +319,14 @@
 @endif
 @endfor
     return value;
+@elseif(!view.builderFactory().isEmpty())
+    var builder = ${view.simpleName()}.${view.builderFactory()}();
+@for(Component c : view.components())
+@if(c.deserialize())
+    builder.${c.write()}(this.${c.name()});
+@endif
+@endfor
+    return builder.build();
 @else
     return new ${view.simpleName()}(@for(int i = 0; i < view.components().size(); i++)${i > 0 ? ", " : ""}this.${view.components().get(i).name()}@endfor);
 @endif

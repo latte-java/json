@@ -260,9 +260,10 @@ public abstract class AbstractValidator {
       return false;
     }
     boolean ok = true;
-    if (direction.deserialized() && !mt.hasStringConstructor()) {
+    if (direction.deserialized() && !mt.hasStringConstructor() && !mt.hasStringFactory()) {
       error(at, "@JSONField(asString) on member [" + name + "] requires type [" + mt.name()
-          + "] to declare a public constructor taking a single String");
+          + "] to declare either a public constructor taking a single String, or a public static [of(String)]"
+          + " returning that type");
       ok = false;
     }
     if (direction.serialized() && !mt.hasDeclaredToString()) {
