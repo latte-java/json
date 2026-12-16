@@ -57,6 +57,7 @@ Records, classes (with a `@JSONConstructor`, a `@JSONBuilder`, or bean accessors
 | `@JSON`            | type                        | Marks a type for code generation. Options: `naming` (default `IDENTITY`), `omitNulls` (default `true`), `strict` (default `false`). |
 | `@JSONField`       | member                      | Per-member config: `name`, `ignore`, `format`, `instant`, `readOnly`, `writeOnly`, `asString`.                                      |
 | `@JSONCatchAll`    | `Map<String, Object>` field | Bucket that collects unknown JSON keys.                                                                                             |
+| `@JSONRaw`         | `String` member             | Receives the verbatim JSON text of the object being deserialized. Deserialize-only; it owns no JSON key.                            |
 | `@JSONConstructor` | constructor                 | The constructor to use when deserializing a non-record class.                                                                       |
 | `@JSONBuilder`     | static factory method       | The no-argument factory returning a builder to deserialize an immutable class through.                                              |
 | `@JSONTypeInfo`    | sealed interface            | Declares a polymorphic hierarchy; `property` names the discriminator key.                                                           |
@@ -143,7 +144,7 @@ Claims claims = ClaimsJSON.fromJSON(json, config);
 
 A non-positive cap is rejected. `FooJSON.fromJSON(json)` uses `JSONParserConfig.DEFAULT`; pass a config to override. The overload takes a config rather than a `JSONParser` because a parser holds per-parse cursor state and must not be shared across threads.
 
-`duplicateKeyPolicy` defaults to `KEEP_LAST`, matching every mainstream JSON parser. Use `REJECT` where a document is security-relevant and two systems disagreeing about which occurrence wins would matter.
+`duplicateKeyPolicy` defaults to `KEEP_LAST`, matching what most JSON parsers do. Use `REJECT` where a document is security-relevant and two systems disagreeing about which occurrence wins would matter.
 
 A repeated `@JSONTypeInfo` discriminator key is rejected under every policy. The subtype is chosen from the first occurrence before the object is read, so no policy can be applied to it after the fact.
 
