@@ -14,8 +14,15 @@ public class JSONParserContainersTest {
 
   @Test
   public void parsesNestedObjectViaAnyObjectObserver() {
+    // Use case: An object nested under a key is delivered as a map beside the outer object's scalars.
     var obs = new AnyObjectObserver();
-    new JSONParser().parse("{\"a\":1,\"nested\":{\"b\":2}}", obs);
+    new JSONParser().parse("""
+        {
+          "a": 1,
+          "nested": {
+            "b": 2
+          }
+        }""", obs);
     Map<String, Object> result = obs.finish();
     assertEquals(result.get("a"), 1L);
     @SuppressWarnings("unchecked")
@@ -25,8 +32,12 @@ public class JSONParserContainersTest {
 
   @Test
   public void parsesArrayOfScalars() {
+    // Use case: An array of numbers is delivered as a list in document order.
     var obs = new AnyObjectObserver();
-    new JSONParser().parse("{\"xs\":[1,2,3]}", obs);
+    new JSONParser().parse("""
+        {
+          "xs": [1, 2, 3]
+        }""", obs);
     @SuppressWarnings("unchecked")
     List<Object> xs = (List<Object>) obs.finish().get("xs");
     assertEquals(xs, List.of(1L, 2L, 3L));
@@ -34,31 +45,40 @@ public class JSONParserContainersTest {
 
   @Test
   public void parsesArrayOfObjects() {
+    // Use case: An array of objects is delivered as a list of maps in document order.
     var obs = new AnyObjectObserver();
-    new JSONParser().parse("{\"items\":[{\"k\":1},{\"k\":2}]}", obs);
-    @SuppressWarnings("unchecked")
-    List<Object> items = (List<Object>) obs.finish().get("items");
-    assertEquals(items.size(), 2);
-    @SuppressWarnings("unchecked")
-    Map<String, Object> first = (Map<String, Object>) items.get(0);
-    assertEquals(first.get("k"), 1L);
+    new JSONParser().parse("""
+        {
+          "items": [
+            {"k": 1},
+            {"k": 2}
+          ]
+        }""", obs);
+    assertEquals(obs.finish().get("items"), List.of(Map.of("k", 1L), Map.of("k", 2L)));
   }
 
   @Test
   public void parsesNestedArrays() {
+    // Use case: Arrays nested in an array are delivered as nested lists.
     var obs = new AnyObjectObserver();
-    new JSONParser().parse("{\"xs\":[[1,2],[3,4]]}", obs);
-    @SuppressWarnings("unchecked")
-    List<Object> xs = (List<Object>) obs.finish().get("xs");
-    @SuppressWarnings("unchecked")
-    List<Object> inner = (List<Object>) xs.get(1);
-    assertEquals(inner, List.of(3L, 4L));
+    new JSONParser().parse("""
+        {
+          "xs": [
+            [1, 2],
+            [3, 4]
+          ]
+        }""", obs);
+    assertEquals(obs.finish().get("xs"), List.of(List.of(1L, 2L), List.of(3L, 4L)));
   }
 
   @Test
   public void emptyArrayParses() {
+    // Use case: An empty array is delivered as an empty list.
     var obs = new AnyObjectObserver();
-    new JSONParser().parse("{\"xs\":[]}", obs);
+    new JSONParser().parse("""
+        {
+          "xs": []
+        }""", obs);
     @SuppressWarnings("unchecked")
     List<Object> xs = (List<Object>) obs.finish().get("xs");
     assertTrue(xs.isEmpty());
@@ -66,8 +86,12 @@ public class JSONParserContainersTest {
 
   @Test
   public void emptyNestedObjectParses() {
+    // Use case: An empty nested object is delivered as an empty map.
     var obs = new AnyObjectObserver();
-    new JSONParser().parse("{\"o\":{}}", obs);
+    new JSONParser().parse("""
+        {
+          "o": {}
+        }""", obs);
     @SuppressWarnings("unchecked")
     Map<String, Object> nested = (Map<String, Object>) obs.finish().get("o");
     assertTrue(nested.isEmpty());

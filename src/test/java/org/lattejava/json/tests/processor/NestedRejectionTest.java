@@ -4,36 +4,24 @@
  */
 package org.lattejava.json.tests.processor;
 
-import module java.base;
 import module org.testng;
-
-import static org.testng.Assert.*;
 
 public class NestedRejectionTest {
   @Test
   public void directNonJSONRecordRejected() throws Exception {
-    var r = ProcessorHarness.compile("badnested");
-    assertFalse(r.success(), "a nested record without @JSON must fail compilation");
-    assertTrue(r.diagnostics().stream().anyMatch(d ->
-            d.contains("not @JSON-annotated") && d.contains("[p]")),
-        "expected a not-@JSON-annotated error for [p], got: " + r.diagnostics());
+    // Use case: A member whose type lacks the type annotation is a compile error naming the member and the type.
+    ClassRejectionTest.assertFailsWith("badnested", "@JSON member [p] references type [demo.Plain] which is not @JSON-annotated");
   }
 
   @Test
   public void listOfNonJSONRecordRejected() throws Exception {
-    var r = ProcessorHarness.compile("badnested");
-    assertFalse(r.success());
-    assertTrue(r.diagnostics().stream().anyMatch(d ->
-            d.contains("not @JSON-annotated") && d.contains("[ps]")),
-        "expected a not-@JSON-annotated error for [ps], got: " + r.diagnostics());
+    // Use case: A list whose element type lacks the type annotation is a compile error naming the member and the type.
+    ClassRejectionTest.assertFailsWith("badnested", "@JSON member [ps] references type [demo.Plain] which is not @JSON-annotated");
   }
 
   @Test
   public void mapValueNonJSONRecordRejected() throws Exception {
-    var r = ProcessorHarness.compile("badnested");
-    assertFalse(r.success());
-    assertTrue(r.diagnostics().stream().anyMatch(d ->
-            d.contains("not @JSON-annotated") && d.contains("[m]")),
-        "expected a not-@JSON-annotated error for [m], got: " + r.diagnostics());
+    // Use case: A map whose value type lacks the type annotation is a compile error naming the member and the type.
+    ClassRejectionTest.assertFailsWith("badnested", "@JSON member [m] references type [demo.Plain] which is not @JSON-annotated");
   }
 }

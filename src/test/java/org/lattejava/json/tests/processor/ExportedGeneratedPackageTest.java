@@ -33,6 +33,8 @@ public class ExportedGeneratedPackageTest {
 
   @Test
   public void exportedPackageHoldsTheConfigTypes() {
+    // Use case: A module that exports the generated public package compiles, and that package holds every public
+    // helper.
     for (String helper : org.lattejava.json.JSONProcessor.PUBLIC_HELPERS) {
       Path cls = exportgen.outputDir().resolve("demo/exportgen/json/" + helper + ".class");
       assertTrue(Files.exists(cls), "expected [" + helper + "] in the exported package at [" + cls + "]");

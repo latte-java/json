@@ -24,29 +24,44 @@ public class StringConvertibleRejectionTest {
         "expected " + Arrays.toString(needles) + ", got: " + r.diagnostics());
   }
 
-  @Test public void missingStringConstructorRejected() throws Exception {
-    assertFailsWith("badasstring_nostringctor", "asString", "[tag]", "constructor taking a single String");
+  @Test
+  public void missingStringConstructorRejected() throws Exception {
+    // Use case: A string-convertible member whose type offers neither a string constructor nor a string factory is a
+    // compile error naming the member and the type.
+    assertFailsWith("badasstring_nostringctor", "@JSONField(asString) on member [tag] requires type [demo.NoCtor] to declare either a public constructor taking a single String, or a public static [of(String)] returning that type");
   }
 
-  @Test public void missingToStringRejected() throws Exception {
-    assertFailsWith("badasstring_notostring", "asString", "[tag]", "declare toString()");
+  @Test
+  public void missingToStringRejected() throws Exception {
+    // Use case: A string-convertible member whose type declares no string rendering of its own is a compile error
+    // naming the member and the type.
+    assertFailsWith("badasstring_notostring", "@JSONField(asString) on member [tag] requires type [demo.NoToString] to declare toString()");
   }
 
-  @Test public void alreadySupportedTypeRejected() throws Exception {
-    assertFailsWith("badasstring_supported", "asString", "[id]", "already supported");
+  @Test
+  public void alreadySupportedTypeRejected() throws Exception {
+    // Use case: The string-convertible opt-in on a type the library already supports is a compile error naming the
+    // member and the type.
+    assertFailsWith("badasstring_supported", "@JSONField(asString) on member [id] has no effect on type [java.util.UUID], which is already supported");
   }
 
-  @Test public void collectionTypeRejected() throws Exception {
-    assertFailsWith("badasstring_collection", "asString", "[tags]", "not its elements");
+  @Test
+  public void collectionTypeRejected() throws Exception {
+    // Use case: The string-convertible opt-in on a collection is a compile error, since it converts the member's own
+    // type and never its elements.
+    assertFailsWith("badasstring_collection", "@JSONField(asString) on member [tags] cannot be used on collection type [java.util.List<java.lang.String>]; it converts the member's own type, not its elements");
   }
 
-  @Test public void combinedWithFormatRejected() throws Exception {
-    assertFailsWith("badasstring_format", "asString with format", "[when]");
+  @Test
+  public void combinedWithFormatRejected() throws Exception {
+    // Use case: The string-convertible opt-in combined with a format pattern is a compile error naming the member.
+    assertFailsWith("badasstring_format", "@JSONField member [when] sets asString with format or instant");
   }
 
-  @Test public void unannotatedTypeStillRejected() throws Exception {
-    // The structural predicate must not become auto-detection: demo.SemVer satisfies the contract, but the member
-    // in this fixture does not opt in, so it stays an unsupported-type error.
-    assertFailsWith("badasstring_nooptin", "[version]", "not @JSON-annotated");
+  @Test
+  public void unannotatedTypeStillRejected() throws Exception {
+    // Use case: A member whose type meets the string-convertible contract but does not opt in stays an unsupported-type
+    // error, so the contract is never inferred.
+    assertFailsWith("badasstring_nooptin", "@JSON member [version] references type [demo.SemVer] which is not @JSON-annotated");
   }
 }

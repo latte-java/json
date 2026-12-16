@@ -64,9 +64,17 @@ public class JSONParserPolymorphismTest {
 
   @Test
   public void discriminatorFirstDispatchesToDog() {
+    // Use case: A discriminator that leads the object selects the subtype, the remaining members reach its observer,
+    // and the discriminator itself is not delivered as a member.
     var parent = new Parent();
-    new JSONParser().parse(
-        "{\"pet\":{\"petType\":\"Dog\",\"name\":\"Rex\",\"packSize\":3}}", parent);
+    new JSONParser().parse("""
+        {
+          "pet": {
+            "petType": "Dog",
+            "name": "Rex",
+            "packSize": 3
+          }
+        }""", parent);
     @SuppressWarnings("unchecked")
     Map<String, Object> pet = (Map<String, Object>) parent.finish().get("pet");
     assertEquals(pet.get("__type"), "Dog");
@@ -77,9 +85,17 @@ public class JSONParserPolymorphismTest {
 
   @Test
   public void discriminatorLastAlsoDispatches() {
+    // Use case: A discriminator that trails the object still selects the subtype, and the members before it reach its
+    // observer.
     var parent = new Parent();
-    new JSONParser().parse(
-        "{\"pet\":{\"name\":\"Whiskers\",\"lives\":9,\"petType\":\"Cat\"}}", parent);
+    new JSONParser().parse("""
+        {
+          "pet": {
+            "name": "Whiskers",
+            "lives": 9,
+            "petType": "Cat"
+          }
+        }""", parent);
     @SuppressWarnings("unchecked")
     Map<String, Object> pet = (Map<String, Object>) parent.finish().get("pet");
     assertEquals(pet.get("__type"), "Cat");
@@ -87,26 +103,46 @@ public class JSONParserPolymorphismTest {
     assertEquals(pet.get("lives"), 9L);
   }
 
-  @Test(expectedExceptions = JSONProcessingException.class,
-        expectedExceptionsMessageRegExp = ".*Unknown discriminator value \\[Bird\\].*")
+  @Test
   public void unknownDiscriminatorValueThrows() {
-    new JSONParser().parse(
-        "{\"pet\":{\"petType\":\"Bird\",\"name\":\"Tweety\"}}", new Parent());
+    // Use case: A discriminator value the observer does not recognize surfaces the observer's own error.
+    var e = expectThrows(JSONProcessingException.class, () -> new JSONParser().parse("""
+        {
+          "pet": {
+            "petType": "Bird",
+            "name": "Tweety"
+          }
+        }""", new Parent()));
+    assertEquals(e.getMessage(), "Unknown discriminator value [Bird] for [petType]");
   }
 
-  @Test(expectedExceptions = JSONProcessingException.class,
-        expectedExceptionsMessageRegExp = ".*Discriminator key \\[petType\\] missing.*")
+  @Test
   public void missingDiscriminatorThrows() {
-    new JSONParser().parse(
-        "{\"pet\":{\"name\":\"Anonymous\"}}", new Parent());
+    // Use case: A polymorphic object with no discriminator is rejected with an error naming the missing key.
+    var e = expectThrows(JSONProcessingException.class, () -> new JSONParser().parse("""
+        {
+          "pet": {
+            "name": "Anonymous"
+          }
+        }""", new Parent()));
+    assertTrue(e.getMessage().startsWith("Discriminator key [petType] missing at path [$.pet]"), e.getMessage());
   }
 
   @Test
   public void discriminatorInsideNestedObjectIsIgnored() {
+    // Use case: A key spelled like the discriminator inside a nested object does not select the subtype; only the
+    // object's own member does.
     var parent = new Parent();
-    new JSONParser().parse(
-        "{\"pet\":{\"meta\":{\"petType\":\"InnerNoise\"},\"petType\":\"Dog\",\"name\":\"Rex\"}}",
-        parent);
+    new JSONParser().parse("""
+        {
+          "pet": {
+            "meta": {
+              "petType": "InnerNoise"
+            },
+            "petType": "Dog",
+            "name": "Rex"
+          }
+        }""", parent);
     @SuppressWarnings("unchecked")
     Map<String, Object> pet = (Map<String, Object>) parent.finish().get("pet");
     assertEquals(pet.get("__type"), "Dog");
@@ -114,8 +150,14 @@ public class JSONParserPolymorphismTest {
 
   @Test
   public void parsePolymorphicAtRootDispatchesToDog() {
-    Object result = new JSONParser().parsePolymorphic(
-        "{\"petType\":\"Dog\",\"name\":\"Rex\",\"packSize\":3}", new PetPoly());
+    // Use case: A polymorphic document at the top level selects the subtype from its discriminator and delivers the
+    // remaining members.
+    Object result = new JSONParser().parsePolymorphic("""
+        {
+          "petType": "Dog",
+          "name": "Rex",
+          "packSize": 3
+        }""", new PetPoly());
     @SuppressWarnings("unchecked")
     Map<String, Object> pet = (Map<String, Object>) result;
     assertEquals(pet.get("__type"), "Dog");
@@ -125,8 +167,13 @@ public class JSONParserPolymorphismTest {
 
   @Test
   public void parsePolymorphicAtRootDispatchesToCatWithDiscriminatorLast() {
-    Object result = new JSONParser().parsePolymorphic(
-        "{\"name\":\"Whiskers\",\"lives\":9,\"petType\":\"Cat\"}", new PetPoly());
+    // Use case: A top-level polymorphic document whose discriminator comes last still selects the subtype.
+    Object result = new JSONParser().parsePolymorphic("""
+        {
+          "name": "Whiskers",
+          "lives": 9,
+          "petType": "Cat"
+        }""", new PetPoly());
     @SuppressWarnings("unchecked")
     Map<String, Object> pet = (Map<String, Object>) result;
     assertEquals(pet.get("__type"), "Cat");
@@ -134,15 +181,20 @@ public class JSONParserPolymorphismTest {
 
   @Test
   public void parsePolymorphicRejectsTopLevelArray() {
+    // Use case: A top-level array is rejected on the polymorphic entry point, as it is on the plain one.
     var e = expectThrows(JSONProcessingException.class,
         () -> new JSONParser().parsePolymorphic("[1,2,3]", new PetPoly()));
-    assertTrue(e.getMessage().contains("top-level JSON object"));
+    assertEquals(e.getMessage(), "Expected top-level JSON object but found [[] at path [$] position [0]");
   }
 
   @Test
   public void parsePolymorphicFromBytes() {
-    byte[] bytes = "{\"petType\":\"Dog\",\"name\":\"Rex\"}"
-        .getBytes(StandardCharsets.UTF_8);
+    // Use case: The byte-array entry point selects the subtype the same way the string one does.
+    byte[] bytes = """
+        {
+          "petType": "Dog",
+          "name": "Rex"
+        }""".getBytes(StandardCharsets.UTF_8);
     Object result = new JSONParser().parsePolymorphic(bytes, new PetPoly());
     @SuppressWarnings("unchecked")
     Map<String, Object> pet = (Map<String, Object>) result;

@@ -48,25 +48,30 @@ public class BuilderCodegenTest {
 
   @Test
   public void aBuilderMethodFailurePropagatesUnchanged() throws Exception {
+    // Use case: An exception thrown by a builder method reaches the caller as thrown, not wrapped as a parse failure.
     try (var loader = (URLClassLoader) builders.loader()) {
       var e = expectThrows(InvocationTargetException.class, () -> parse(loader, """
           {
             "id": "a",
             "x-y": 1
           }"""));
-      assertEquals(e.getCause().getClass(), IllegalArgumentException.class);
+      assertSame(e.getCause().getClass(), IllegalArgumentException.class);
       assertEquals(e.getCause().getMessage(), "Claim [x-y] is reserved");
     }
   }
 
   @Test
   public void anAbsentOrNullKeyClearsTheBuilderDefault() throws Exception {
+    // Use case: A member the document omits or sets to null is null on the parsed value, even when the builder defaults
+    // it.
     try (var loader = (URLClassLoader) builders.loader()) {
       Class<?> t = loader.loadClass("demo.Token");
-      // The builder defaults kind; a parsed value reflects the document alone, so writing with nulls omitted and
-      // reading back cannot resurrect the default.
+
+      // The key is absent.
       assertNull(t.getMethod("kind").invoke(parse(loader, """
           {"id":"a"}""")));
+
+      // The key is present and null.
       assertNull(t.getMethod("kind").invoke(parse(loader, """
           {
             "id": "a",
@@ -136,6 +141,25 @@ public class BuilderCodegenTest {
     }
   }
 
+  @Test
+  public void bigNumbersInTheCatchAllRoundTrip() throws Exception {
+    // Use case: An integer too large for a long and a decimal with trailing zeros are read through the builder's
+    // catch-all at full precision and written back unchanged.
+    try (var loader = (URLClassLoader) builders.loader()) {
+      Class<?> t = loader.loadClass("demo.Token");
+      String json = """
+          {"count":0,"id":"a","big":123456789012345678901234567890,"dec":1.500}""";
+
+      // Parse the document.
+      Object o = parse(loader, json);
+      assertEquals(t.getMethod("claims").invoke(o),
+          Map.of("big", new BigInteger("123456789012345678901234567890"), "dec", new BigDecimal("1.500")));
+
+      // Write it back.
+      assertEquals(loader.loadClass("demo.internal.TokenJSON").getMethod("toJSON", t).invoke(null, o), json);
+    }
+  }
+
   @BeforeClass
   public void compileOnce() throws Exception {
     builders = ProcessorHarness.compile("builders");
@@ -146,6 +170,7 @@ public class BuilderCodegenTest {
 
   @Test
   public void ignoredFluentMethodIsNotAMember() throws Exception {
+    // Use case: A key named after an ignored builder method is unknown, so it lands in the catch-all.
     try (var loader = (URLClassLoader) builders.loader()) {
       Class<?> t = loader.loadClass("demo.Token");
       Object o = parse(loader, """
@@ -159,26 +184,34 @@ public class BuilderCodegenTest {
 
   @Test
   public void readsThroughTheBuilderAndRoundTrips() throws Exception {
+    // Use case: A document is read through the builder, including a renamed member and the catch-all, and written back
+    // unchanged.
     try (var loader = (URLClassLoader) builders.loader()) {
       Class<?> t = loader.loadClass("demo.Token");
       Class<?> j = loader.loadClass("demo.internal.TokenJSON");
       String json = """
           {"count":3,"id":"a","kind":"k","tag_list":["x","y"],"n":42,"o":{"k":"v"}}""";
+
+      // Parse the document.
       Object o = parse(loader, json);
       assertEquals(t.getMethod("count").invoke(o), 3);
       assertEquals(t.getMethod("id").invoke(o), "a");
       assertEquals(t.getMethod("kind").invoke(o), "k");
       assertEquals(t.getMethod("tags").invoke(o), List.of("x", "y"));
       assertEquals(t.getMethod("claims").invoke(o), Map.of("n", 42L, "o", Map.of("k", "v")));
+
+      // Write it back.
       assertEquals(j.getMethod("toJSON", t).invoke(null, o), json);
     }
   }
 
   @Test
   public void wrongTypedMemberIsRejected() throws Exception {
+    // Use case: A declared builder member given the wrong JSON type fails the parse with an error naming the key.
     try (var loader = (URLClassLoader) builders.loader()) {
       var e = expectThrows(InvocationTargetException.class, () -> parse(loader, """
           {"id":7}"""));
+      assertEquals(e.getCause().getClass().getSimpleName(), "JSONProcessingException");
       assertEquals(e.getCause().getMessage(), "Key [id] of type [Token] cannot be read from a JSON number");
     }
   }

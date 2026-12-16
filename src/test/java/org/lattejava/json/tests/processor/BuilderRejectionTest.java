@@ -21,15 +21,39 @@ public class BuilderRejectionTest {
   }
 
   @Test
+  public void annotatedMethodThatIsStaticRejected() throws Exception {
+    // Use case: An annotated static method on the builder is a compile error naming the method.
+    ClassRejectionTest.assertFailsWith("badbuilder_staticmethod", "builder method [label]", "is not a public single-argument method returning the builder");
+  }
+
+  @Test
+  public void annotatedMethodWithTwoParametersRejected() throws Exception {
+    // Use case: An annotated builder method that takes more than one argument is a compile error naming the method.
+    ClassRejectionTest.assertFailsWith("badbuilder_twoargmethod", "builder method [label]", "is not a public single-argument method returning the builder");
+  }
+
+  @Test
   public void buildReturningAnotherTypeRejected() throws Exception {
     // Use case: A build() that does not return the annotated class is a compile error naming the builder.
     ClassRejectionTest.assertFailsWith("badbuilder_buildtype", "must declare a public no-argument build() returning [demo.BuildType]", "[demo.BuildType.Builder]");
   }
 
   @Test
+  public void buildWithParametersRejected() throws Exception {
+    // Use case: A build() that takes arguments is a compile error naming the builder.
+    ClassRejectionTest.assertFailsWith("badbuilder_buildargs", "[demo.BuildArgs.Builder]", "must declare a public no-argument build() returning [demo.BuildArgs]");
+  }
+
+  @Test
   public void builderWithConstructorRejected() throws Exception {
     // Use case: A class that declares both a builder factory and a JSON constructor is a compile error.
     ClassRejectionTest.assertFailsWith("badbuilder_withctor", "[demo.WithCtor]", "more than one @JSONBuilder or @JSONConstructor; exactly one is allowed");
+  }
+
+  @Test
+  public void factoryReturningAPrimitiveRejected() throws Exception {
+    // Use case: A builder factory that does not return a class is a compile error.
+    ClassRejectionTest.assertFailsWith("badbuilder_factoryprimitive", "@JSONBuilder on [demo.FactoryPrimitive]", "must be a public static no-argument method");
   }
 
   @Test

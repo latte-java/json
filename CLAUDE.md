@@ -160,6 +160,16 @@ Serialization (`JSONWriter`, e.g. `w.any(...)` for catch-all values) accepts `St
 
 Both main and test source roots have a `module-info.java`. The test module is `org.lattejava.json.tests` and `opens` itself to `org.testng` for reflection. Tests use `import module java.base;` / `import module org.testng;` — JDK 25 module imports, not class imports. New code should follow the same style.
 
+## Testing
+
+How to write a test and when a feature counts as fully tested are in `.claude/rules/java-testing.md`. For this repository:
+
+- Every `error(...)` a validator raises gets a rejection fixture under `src/test/resources/fixtures/`, named after what it declares, and a test that asserts the full diagnostic with its bracketed member or type name.
+- Codegen tests compile real fixtures through `ProcessorHarness` and call the generated companion's `fromJSON` and `toJSON`. Don't mock the parser, the writer or an observer.
+- In a codegen test the exception class comes from the fixture's class loader, so assert the cause's simple class name and its message.
+- A feature is tested on each target it supports: record, bean, `@JSONConstructor` class, `@JSONBuilder` class and sealed subtype. Template `@if` branches in `src/main/jte` count as branches.
+- Each `DuplicateKeyPolicy` is tested once per observer kind that detects duplicates, and each cap at its limit and one over through one generated companion.
+
 ## Code conventions
 
 Authoritative rules live in `.claude/rules/` (auto-loaded for `**/*.java`):

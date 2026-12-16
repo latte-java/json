@@ -16,38 +16,40 @@ public class JSONParserHardeningTest {
     return new JSONParser(JSONParserConfig.builder().duplicateKeyPolicy(policy).build());
   }
 
-  /** Cap name, and a builder mutator setting it to a non-positive value. */
+  /** Cap name, a non-positive value, and a builder mutator setting the cap to it. */
   @DataProvider
   public Object[][] nonPositiveCaps() {
     return new Object[][]{
-        {"maxArrayElements", (UnaryOperator<JSONParserConfig.Builder>) b -> b.maxArrayElements(0)},
-        {"maxArrayElements", (UnaryOperator<JSONParserConfig.Builder>) b -> b.maxArrayElements(-1)},
-        {"maxNestingDepth", (UnaryOperator<JSONParserConfig.Builder>) b -> b.maxNestingDepth(0)},
-        {"maxNestingDepth", (UnaryOperator<JSONParserConfig.Builder>) b -> b.maxNestingDepth(-1)},
-        {"maxNumberLength", (UnaryOperator<JSONParserConfig.Builder>) b -> b.maxNumberLength(0)},
-        {"maxNumberLength", (UnaryOperator<JSONParserConfig.Builder>) b -> b.maxNumberLength(-1)},
-        {"maxObjectMembers", (UnaryOperator<JSONParserConfig.Builder>) b -> b.maxObjectMembers(0)},
-        {"maxObjectMembers", (UnaryOperator<JSONParserConfig.Builder>) b -> b.maxObjectMembers(-1)}
+        {"maxArrayElements", 0, (UnaryOperator<JSONParserConfig.Builder>) b -> b.maxArrayElements(0)},
+        {"maxArrayElements", -1, (UnaryOperator<JSONParserConfig.Builder>) b -> b.maxArrayElements(-1)},
+        {"maxNestingDepth", 0, (UnaryOperator<JSONParserConfig.Builder>) b -> b.maxNestingDepth(0)},
+        {"maxNestingDepth", -1, (UnaryOperator<JSONParserConfig.Builder>) b -> b.maxNestingDepth(-1)},
+        {"maxNumberLength", 0, (UnaryOperator<JSONParserConfig.Builder>) b -> b.maxNumberLength(0)},
+        {"maxNumberLength", -1, (UnaryOperator<JSONParserConfig.Builder>) b -> b.maxNumberLength(-1)},
+        {"maxObjectMembers", 0, (UnaryOperator<JSONParserConfig.Builder>) b -> b.maxObjectMembers(0)},
+        {"maxObjectMembers", -1, (UnaryOperator<JSONParserConfig.Builder>) b -> b.maxObjectMembers(-1)}
     };
   }
 
   @Test(dataProvider = "nonPositiveCaps")
-  public void configBuilderRejectsNonPositiveCaps(String cap, UnaryOperator<JSONParserConfig.Builder> mutator) {
+  public void configBuilderRejectsNonPositiveCaps(String cap, int value, UnaryOperator<JSONParserConfig.Builder> mutator) {
+    // Use case: A cap set to zero or a negative number fails the build with an error naming the cap.
     var e = expectThrows(IllegalArgumentException.class, () -> mutator.apply(JSONParserConfig.builder()).build());
-    assertTrue(e.getMessage().contains(cap), e.getMessage());
+    assertEquals(e.getMessage(), cap + " must be > 0 but found [" + value + "]");
   }
 
   @Test
   public void configBuilderRejectsNullDuplicateKeyPolicy() {
-    // Rejected at the setter, not at build(), so the stack points at the offending call — and as an
-    // IllegalArgumentException like every other invalid builder input rather than an NPE.
+    // Use case: A null duplicate-key policy is rejected at the setter, as an invalid argument like any other bad
+    // builder input.
     var e = expectThrows(IllegalArgumentException.class,
         () -> JSONParserConfig.builder().duplicateKeyPolicy(null));
-    assertTrue(e.getMessage().contains("duplicateKeyPolicy"), e.getMessage());
+    assertEquals(e.getMessage(), "duplicateKeyPolicy must not be null");
   }
 
   @Test
   public void defaultConfigMatchesTheZeroArgumentParser() {
+    // Use case: The default config carries the documented caps and the keep-last policy.
     assertEquals(JSONParserConfig.DEFAULT.maxNestingDepth(), 64);
     assertEquals(JSONParserConfig.DEFAULT.maxNumberLength(), 1000);
     assertEquals(JSONParserConfig.DEFAULT.maxObjectMembers(), 1000);
@@ -66,6 +68,7 @@ public class JSONParserHardeningTest {
 
   @Test(dataProvider = "duplicateResolutions")
   public void duplicateKeyPolicyPicksTheConfiguredOccurrence(DuplicateKeyPolicy policy, long expected) {
+    // Use case: A key repeated several times resolves to its first value under keep-first and its last under keep-last.
     var result = parser(policy).parse("""
         {
           "a": 1,
@@ -77,7 +80,7 @@ public class JSONParserHardeningTest {
 
   @Test
   public void defaultParserKeepsLastOnDuplicateKeys() {
-    // The zero-arg constructor preserves today's behavior: no rejection, last value wins.
+    // Use case: A parser built with no config accepts a repeated key and the later value wins.
     var result = new JSONParser().parse("""
         {
           "a": 1,
@@ -88,6 +91,7 @@ public class JSONParserHardeningTest {
 
   @Test
   public void rejectPolicyThrowsOnDuplicateKey() {
+    // Use case: Under the reject policy a repeated key fails the parse with an error naming the key.
     var e = expectThrows(JSONProcessingException.class,
         () -> parser(DuplicateKeyPolicy.REJECT).parse("""
             {
@@ -126,6 +130,7 @@ public class JSONParserHardeningTest {
 
   @Test(dataProvider = "escapedDuplicateSpellings")
   public void duplicateDetectionComparesDecodedKeys(String json) {
+    // Use case: An escaped and an unescaped spelling of one key are the same key, so the reject policy refuses them.
     var e = expectThrows(JSONProcessingException.class,
         () -> parser(DuplicateKeyPolicy.REJECT).parse(json, new AnyObjectObserver()));
     assertTrue(e.getMessage().contains("Duplicate JSON key"), e.getMessage());
@@ -133,6 +138,7 @@ public class JSONParserHardeningTest {
 
   @Test
   public void escapedKeepFirstKeepsTheEarliestSpelling() {
+    // Use case: Under keep-first an escaped spelling of an earlier key is discarded and the first value stands.
     var result = parser(DuplicateKeyPolicy.KEEP_FIRST).parse("""
         {
           "a": 1,
@@ -143,7 +149,7 @@ public class JSONParserHardeningTest {
 
   @Test
   public void keepFirstPolicyStillValidatesDiscardedValues() {
-    // KEEP_FIRST skips the value, not the syntax: a discarded duplicate must still be well-formed.
+    // Use case: Under keep-first a discarded duplicate that is not valid JSON still fails the parse.
     var e = expectThrows(JSONProcessingException.class,
         () -> parser(DuplicateKeyPolicy.KEEP_FIRST).parse("""
             {"a":1,"a":@}""", new AnyObjectObserver()));
@@ -152,6 +158,7 @@ public class JSONParserHardeningTest {
 
   @Test
   public void duplicatePolicyDoesNotFlagDistinctKeys() {
+    // Use case: Distinct keys all bind under the reject policy.
     var result = parser(DuplicateKeyPolicy.REJECT).parse("""
         {
           "a": 1,
@@ -165,7 +172,8 @@ public class JSONParserHardeningTest {
 
   @Test
   public void duplicateDetectionResetsPerObject() {
-    // Seen-key state is per parseObjectBody frame: the same key in sibling objects is not a duplicate.
+    // Use case: A key that recurs in nested and sibling objects is not a duplicate, since each object tracks its own
+    // keys.
     var result = parser(DuplicateKeyPolicy.REJECT)
         .parse("""
             {
@@ -199,17 +207,21 @@ public class JSONParserHardeningTest {
 
   @Test(dataProvider = "numberDigitRuns")
   public void maxNumberLengthCountsEveryDigitOfTheToken(String part, String over, String at) {
+    // Use case: Integer, fraction and exponent digits all count toward the number length cap: a number at the cap
+    // parses and one digit over is rejected.
+    // One digit over the cap is rejected.
     var parser = new JSONParser(JSONParserConfig.builder().maxNumberLength(5).build());
     var e = expectThrows(JSONProcessingException.class, () -> parser.parse(over, new AnyObjectObserver()));
     assertTrue(e.getMessage().contains("maxNumberLength"), part + ": " + e.getMessage());
 
+    // Exactly at the cap parses.
     var atCap = new JSONParser(JSONParserConfig.builder().maxNumberLength(5).build());
     assertNotNull(atCap.parse(at, new AnyObjectObserver()).get("n"), part + " at the cap must parse");
   }
 
   @Test
   public void maxNumberLengthExcludesSignsAndSeparators() {
-    // The cap is a digit run: [-], [.], [e] and the exponent sign are structure, not digits.
+    // Use case: Signs, the decimal point and the exponent marker do not count toward the number length cap.
     var parser = new JSONParser(JSONParserConfig.builder().maxNumberLength(5).build());
     assertEquals(parser.parse("""
         {"n":-1.23e-04}""", new AnyObjectObserver()).get("n"), new BigDecimal("-1.23e-04"));
@@ -217,18 +229,20 @@ public class JSONParserHardeningTest {
 
   @Test(dataProvider = "exponentSigns")
   public void maxNumberLengthBoundsTheExponentValue(String sign) {
-    // Ten digits pass a digit-count cap of 1000, yet the number expands to a billion digits once something asks
-    // for it as a BigInteger or a plain string. The exponent's value is capped by the same number.
+    // Use case: An exponent's value is held to the number length cap whatever its sign, so a short number cannot expand
+    // into a huge one.
+    // An exponent far past the cap is rejected.
     var e = expectThrows(JSONProcessingException.class,
         () -> new JSONParser().parse("""
             {"n":1e{{sign}}999999999}""".replace("{{sign}}", sign), new AnyObjectObserver()));
     assertTrue(e.getMessage().contains("Number exponent exceeds maxNumberLength [1000]"), e.getMessage());
 
+    // An exponent exactly at the cap parses.
     assertEquals(new JSONParser().parse("""
         {"n":1e{{sign}}1000}""".replace("{{sign}}", sign), new AnyObjectObserver()).get("n"),
         new BigDecimal("1e" + sign + "1000"));
 
-    // One over the cap, and an exponent too long to hold in an int, are both rejected.
+    // One over the cap, and an exponent too long for an int, are both rejected.
     for (String exponent : List.of("1001", "99999999999999999999")) {
       var over = expectThrows(JSONProcessingException.class,
           () -> new JSONParser().parse("""
@@ -244,18 +258,22 @@ public class JSONParserHardeningTest {
 
   @Test
   public void maxNumberLengthDoesNotApplyToASkippedNumber() {
-    // The cap bounds what a number allocates once materialized. A skipped one is never materialized, so like the
-    // other allocation caps it is not enforced there; only the number grammar is.
+    // Use case: A skipped number is never materialized, so the number length cap does not apply to it.
     assertNull(new JSONParser().parse("""
         {"n":1e999999999}""", SkipObserver.INSTANCE));
   }
 
   @Test
   public void maxNestingDepthAdmitsExactlyThatManyLevels() {
-    // The top-level object is level one: a cap of n admits n containers nested inside one another, not n + 1.
+    // Use case: The top-level object is the first level, so nesting exactly at the cap parses and one level deeper is
+    // rejected.
+
+    // A cap of one admits the top-level object alone.
     var one = JSONParserConfig.builder().maxNestingDepth(1).build();
     assertEquals(new JSONParser(one).parse("""
         {"a":1}""", new AnyObjectObserver()).get("a"), 1L);
+
+    // An object or an array nested inside it is one level too deep.
     for (String tooDeep : List.of("""
         {
           "a": {}
@@ -263,11 +281,12 @@ public class JSONParserHardeningTest {
             {
               "a": []
             }""")) {
-      var e = expectThrows(JSONProcessingException.class,
+      var tooDeepError = expectThrows(JSONProcessingException.class,
           () -> new JSONParser(one).parse(tooDeep, new AnyObjectObserver()));
-      assertTrue(e.getMessage().contains("Maximum nesting depth [1] exceeded"), e.getMessage());
+      assertTrue(tooDeepError.getMessage().contains("Maximum nesting depth [1] exceeded"), tooDeepError.getMessage());
     }
 
+    // A larger cap admits mixed nesting exactly that deep.
     var three = JSONParserConfig.builder().maxNestingDepth(3).build();
     assertNotNull(new JSONParser(three).parse("""
         {
@@ -275,7 +294,9 @@ public class JSONParserHardeningTest {
             {"b": 1}
           ]
         }""", new AnyObjectObserver()));
-    expectThrows(JSONProcessingException.class,
+
+    // One container deeper is rejected.
+    var e = expectThrows(JSONProcessingException.class,
         () -> new JSONParser(three).parse("""
             {
               "a": [
@@ -284,11 +305,14 @@ public class JSONParserHardeningTest {
                 }
               ]
             }""", new AnyObjectObserver()));
+    assertTrue(e.getMessage().contains("Maximum nesting depth [3] exceeded"), e.getMessage());
   }
 
   @Test
   public void maxNestingDepthCountsTheSameInTheSkipPath() {
-    // SkipObserver claims no keys, so every value below the root goes through skipValue rather than a callback.
+    // Use case: Nesting inside a skipped value counts toward the depth cap: at the cap it parses and one level deeper
+    // is rejected.
+    // Skipped nesting exactly at the cap parses.
     var three = JSONParserConfig.builder().maxNestingDepth(3).build();
     new JSONParser(three).parse("""
         {
@@ -296,6 +320,8 @@ public class JSONParserHardeningTest {
             {"b": 1}
           ]
         }""", SkipObserver.INSTANCE);
+
+    // One container deeper is rejected.
     var e = expectThrows(JSONProcessingException.class,
         () -> new JSONParser(three).parse("""
             {
@@ -361,6 +387,8 @@ public class JSONParserHardeningTest {
 
   @Test
   public void aWellFormedSkippedValueIsAccepted() {
+    // Use case: A well-formed value of every JSON shape is accepted when skipped, both under an unclaimed key and as a
+    // discarded duplicate.
     String value = """
         {
           "s": "a\\n\\u00e9\\uD83D\\uDE00",
@@ -376,8 +404,12 @@ public class JSONParserHardeningTest {
             "k": []
           }
         }""";
+
+    // Skipped under a key no observer claims.
     assertNull(new JSONParser().parse("""
         {"unknown": {{value}} }""".replace("{{value}}", value), SkipObserver.INSTANCE));
+
+    // Skipped as the discarded duplicate.
     assertEquals(parser(DuplicateKeyPolicy.KEEP_FIRST)
         .parse("""
             {
@@ -388,6 +420,7 @@ public class JSONParserHardeningTest {
 
   @Test
   public void maxObjectMembersEnforced() {
+    // Use case: An object with one member more than the cap is rejected with an error naming the cap.
     var parser = new JSONParser(JSONParserConfig.builder().maxObjectMembers(2).build());
     var e = expectThrows(JSONProcessingException.class,
         () -> parser.parse("""
@@ -400,8 +433,20 @@ public class JSONParserHardeningTest {
   }
 
   @Test
+  public void maxObjectMembersAllowsAnObjectAtTheBoundary() {
+    // Use case: An object with exactly as many members as the cap parses.
+    var parser = new JSONParser(JSONParserConfig.builder().maxObjectMembers(2).build());
+    var result = parser.parse("""
+        {
+          "a": 1,
+          "b": 2
+        }""", new AnyObjectObserver());
+    assertEquals(result, Map.of("a", 1L, "b", 2L));
+  }
+
+  @Test
   public void maxObjectMembersCountsEveryMemberIncludingRepeats() {
-    // The cap bounds parse work, not map size. Counting distinct keys would let {"a":1,"a":1,...} past any cap.
+    // Use case: A repeated key counts toward the member cap, so repeats cannot slip an object past it.
     var parser = new JSONParser(JSONParserConfig.builder().maxObjectMembers(2).build());
     var e = expectThrows(JSONProcessingException.class,
         () -> parser.parse("""
@@ -415,7 +460,7 @@ public class JSONParserHardeningTest {
 
   @Test
   public void maxObjectMembersIsPerObjectNotCumulative() {
-    // The counter is a local, so many small objects must not accumulate across them.
+    // Use case: The member cap applies to each object on its own, so several objects at the cap parse.
     var parser = new JSONParser(JSONParserConfig.builder().maxObjectMembers(2).build());
     var result = parser.parse("""
         {
@@ -434,6 +479,7 @@ public class JSONParserHardeningTest {
 
   @Test
   public void maxArrayElementsEnforced() {
+    // Use case: An array with one element more than the cap is rejected with an error naming the cap.
     var parser = new JSONParser(JSONParserConfig.builder().maxArrayElements(3).build());
     var e = expectThrows(JSONProcessingException.class,
         () -> parser.parse("""
@@ -445,6 +491,7 @@ public class JSONParserHardeningTest {
 
   @Test
   public void maxArrayElementsAllowsValuesAtTheBoundary() {
+    // Use case: An array with exactly as many elements as the cap parses.
     var parser = new JSONParser(JSONParserConfig.builder().maxArrayElements(3).build());
     var result = parser.parse("""
         {

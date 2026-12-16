@@ -28,6 +28,7 @@ public class StringFactoryCodegenTest {
 
   @Test
   public void deserializesThroughTheStaticFactory() throws Exception {
+    // Use case: A string-convertible member whose type has no constructor is read through the type's static factory.
     try (var loader = (URLClassLoader) stringFactory.loader()) {
       Class<?> tokenJson = loader.loadClass("demo.internal.TokenJSON");
       Class<?> tokenClass = loader.loadClass("demo.Token");
@@ -44,7 +45,7 @@ public class StringFactoryCodegenTest {
 
   @Test
   public void factoryInterningIsPreserved() throws Exception {
-    // Reading through of() is what makes the interned constant reachable, so reference equality must hold.
+    // Use case: A value read through the factory is the same instance the factory interns.
     try (var loader = (URLClassLoader) stringFactory.loader()) {
       Class<?> tokenJson = loader.loadClass("demo.internal.TokenJSON");
       Class<?> tokenClass = loader.loadClass("demo.Token");
@@ -62,8 +63,7 @@ public class StringFactoryCodegenTest {
 
   @Test
   public void aFactoryReturningNullIsAParseFailureNotANullMember() throws Exception {
-    // A static factory often signals "unrecognized" by returning null, which a constructor cannot do. Binding
-    // that through would turn an invalid alg into an absent one and the document would parse clean.
+    // Use case: A factory that returns null for a value it does not recognize fails the parse instead of binding null.
     try (var loader = (URLClassLoader) stringFactory.loader()) {
       Method fromJSON = loader.loadClass("demo.internal.TokenJSON").getMethod("fromJSON", String.class);
       var invocationException = expectThrows(InvocationTargetException.class,
@@ -80,7 +80,7 @@ public class StringFactoryCodegenTest {
 
   @Test
   public void aJSONNullStillBindsWithoutInvokingTheFactory() throws Exception {
-    // The null guard must not swallow a legitimately absent value: JSON null never reaches the factory at all.
+    // Use case: A JSON null binds as null without reaching the factory.
     try (var loader = (URLClassLoader) stringFactory.loader()) {
       Object token = loader.loadClass("demo.internal.TokenJSON")
                            .getMethod("fromJSON", String.class)
@@ -95,6 +95,7 @@ public class StringFactoryCodegenTest {
 
   @Test
   public void serializesThroughToString() throws Exception {
+    // Use case: A string-convertible member is written as its string form.
     try (var loader = (URLClassLoader) stringFactory.loader()) {
       Class<?> tokenJson = loader.loadClass("demo.internal.TokenJSON");
       Class<?> tokenClass = loader.loadClass("demo.Token");

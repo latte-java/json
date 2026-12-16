@@ -20,11 +20,13 @@ public class MapCodegenTest {
 
   @Test
   public void roundTripsStringKeyMap() throws Exception {
+    // Use case: A string-keyed map and a UUID-keyed map bind keys and values to their declared types and are written
+    // back unchanged.
     try (var loader = (URLClassLoader) coll.loader()) {
       Class<?> maps = loader.loadClass("demo.Maps");
       Class<?> mapsJson = loader.loadClass("demo.internal.MapsJSON");
-      String json = "{\"counts\":{\"a\":1,\"b\":2},"
-          + "\"labels\":{\"00000000-0000-0000-0000-000000000001\":\"one\"}}";
+      String json = """
+          {"counts":{"a":1,"b":2},"labels":{"00000000-0000-0000-0000-000000000001":"one"}}""";
       Object o = mapsJson.getMethod("fromJSON", String.class).invoke(null, json);
       var counts = (java.util.Map<?, ?>) maps.getMethod("counts").invoke(o);
       assertEquals(counts.get("a"), 1);
@@ -37,23 +39,28 @@ public class MapCodegenTest {
 
   @Test
   public void emptyMapRoundTrips() throws Exception {
+    // Use case: An empty object binds to an empty map and is written back as an empty object.
     try (var loader = (URLClassLoader) coll.loader()) {
       Class<?> maps = loader.loadClass("demo.Maps");
       Class<?> mapsJson = loader.loadClass("demo.internal.MapsJSON");
       Object o = mapsJson.getMethod("fromJSON", String.class)
-          .invoke(null, "{\"counts\":{},\"labels\":{}}");
+          .invoke(null, """
+              {"counts":{},"labels":{}}""");
       assertTrue(((java.util.Map<?, ?>) maps.getMethod("counts").invoke(o)).isEmpty());
-      assertEquals(mapsJson.getMethod("toJSON", maps).invoke(null, o), "{\"counts\":{},\"labels\":{}}");
+      assertEquals(mapsJson.getMethod("toJSON", maps).invoke(null, o), """
+          {"counts":{},"labels":{}}""");
     }
   }
 
   @Test
   public void mapPreservesInsertionOrder() throws Exception {
+    // Use case: A map's keys come back in document order.
     try (var loader = (URLClassLoader) coll.loader()) {
       Class<?> maps = loader.loadClass("demo.Maps");
       Class<?> mapsJson = loader.loadClass("demo.internal.MapsJSON");
       Object o = mapsJson.getMethod("fromJSON", String.class)
-          .invoke(null, "{\"counts\":{\"z\":1,\"y\":2,\"x\":3},\"labels\":{}}");
+          .invoke(null, """
+              {"counts":{"z":1,"y":2,"x":3},"labels":{}}""");
       var counts = (java.util.Map<?, ?>) maps.getMethod("counts").invoke(o);
       assertEquals(new java.util.ArrayList<>(counts.keySet()), java.util.List.of("z", "y", "x"));
     }
@@ -61,10 +68,12 @@ public class MapCodegenTest {
 
   @Test
   public void roundTripsBooleanValueMap() throws Exception {
+    // Use case: A map of booleans binds each value and is written back unchanged.
     try (var loader = (URLClassLoader) coll.loader()) {
       Class<?> maps = loader.loadClass("demo.Maps");
       Class<?> mapsJson = loader.loadClass("demo.internal.MapsJSON");
-      String json = "{\"counts\":{},\"labels\":{},\"toggles\":{\"on\":true,\"off\":false}}";
+      String json = """
+          {"counts":{},"labels":{},"toggles":{"on":true,"off":false}}""";
       Object o = mapsJson.getMethod("fromJSON", String.class).invoke(null, json);
       var toggles = (java.util.Map<?, ?>) maps.getMethod("toggles").invoke(o);
       assertEquals(toggles.get("on"), Boolean.TRUE);
@@ -75,11 +84,13 @@ public class MapCodegenTest {
 
   @Test
   public void roundTripsEnumKeyMap() throws Exception {
+    // Use case: A map keyed by an enum binds each key to its constant, keeps key order, and is written back unchanged.
     try (var loader = (URLClassLoader) coll.loader()) {
       Class<?> keyedMaps = loader.loadClass("demo.KeyedMaps");
       Class<?> keyedMapsJson = loader.loadClass("demo.internal.KeyedMapsJSON");
       Class<?> color = loader.loadClass("demo.Color");
-      String json = "{\"byColor\":{\"RED\":1,\"BLUE\":2},\"byTime\":{}}";
+      String json = """
+          {"byColor":{"RED":1,"BLUE":2},"byTime":{}}""";
       Object o = keyedMapsJson.getMethod("fromJSON", String.class).invoke(null, json);
       var byColor = (java.util.Map<?, ?>) keyedMaps.getMethod("byColor").invoke(o);
       Object red = Enum.valueOf(color.asSubclass(Enum.class), "RED");
@@ -93,10 +104,12 @@ public class MapCodegenTest {
 
   @Test
   public void roundTripsJavaTimeKeyMap() throws Exception {
+    // Use case: A map keyed by an instant binds the key from its ISO form and writes it back the same way.
     try (var loader = (URLClassLoader) coll.loader()) {
       Class<?> keyedMaps = loader.loadClass("demo.KeyedMaps");
       Class<?> keyedMapsJson = loader.loadClass("demo.internal.KeyedMapsJSON");
-      String json = "{\"byColor\":{},\"byTime\":{\"2026-05-16T00:00:00Z\":\"launch\"}}";
+      String json = """
+          {"byColor":{},"byTime":{"2026-05-16T00:00:00Z":"launch"}}""";
       Object o = keyedMapsJson.getMethod("fromJSON", String.class).invoke(null, json);
       var byTime = (java.util.Map<?, ?>) keyedMaps.getMethod("byTime").invoke(o);
       assertEquals(byTime.get(java.time.Instant.parse("2026-05-16T00:00:00Z")), "launch");

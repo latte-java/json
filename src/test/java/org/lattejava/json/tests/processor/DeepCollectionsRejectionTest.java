@@ -4,57 +4,39 @@
  */
 package org.lattejava.json.tests.processor;
 
-import module java.base;
 import module org.testng;
-
-import static org.testng.Assert.*;
 
 public class DeepCollectionsRejectionTest {
   @Test
   public void nestedObjectValueTypesRejected() throws Exception {
-    var r = ProcessorHarness.compile("baddeep_objectvalue");
-    assertFalse(r.success(), "Object leaves inside collections must fail compilation");
-    assertTrue(r.diagnostics().stream().anyMatch(d ->
-            d.contains("[java.lang.Object]") && d.contains("nestedDynamic")),
-        "expected nested-dynamic-map rejection for [nestedDynamic], got: " + r.diagnostics());
-    assertTrue(r.diagnostics().stream().anyMatch(d ->
-            d.contains("[java.lang.Object]") && d.contains("anyList")),
-        "expected List<Object> rejection for [anyList], got: " + r.diagnostics());
+    // Use case: A dynamic value type anywhere below a member's own type is a compile error naming the member, for a
+    // nested map value and for a list element alike.
+    ClassRejectionTest.assertFailsWith("baddeep_objectvalue", "@JSON member [nestedDynamic] has an unsupported Map value type [java.lang.Object]");
+    ClassRejectionTest.assertFailsWith("baddeep_objectvalue", "@JSON member [anyList] has an unsupported List element type [java.lang.Object]");
   }
 
   @Test
   public void nonStringFormKeyAtDepthRejected() throws Exception {
-    var r = ProcessorHarness.compile("baddeep_key");
-    assertFalse(r.success(), "Map<Integer, ...> at depth must fail compilation");
-    assertTrue(r.diagnostics().stream().anyMatch(d ->
-            d.contains("Map key") && d.contains("[java.lang.Integer]") && d.contains("byNumber")),
-        "expected deep Map-key error for [byNumber], got: " + r.diagnostics());
+    // Use case: A nested map keyed by a type with no string form is a compile error naming the member and the key type.
+    ClassRejectionTest.assertFailsWith("baddeep_key", "@JSON member [byNumber] has an unsupported Map key type [java.lang.Integer]");
   }
 
   @Test
   public void rawCollectionAtDepthRejected() throws Exception {
-    var r = ProcessorHarness.compile("baddeep_raw");
-    assertFalse(r.success(), "raw List as a Map value must fail compilation");
-    assertTrue(r.diagnostics().stream().anyMatch(d ->
-            d.contains("raw or wildcard List") && d.contains("rawList")),
-        "expected raw-at-depth error for [rawList], got: " + r.diagnostics());
+    // Use case: A nested collection declared without a type argument is a compile error naming the member.
+    ClassRejectionTest.assertFailsWith("baddeep_raw", "@JSON member [rawList] uses a raw or wildcard List which is not supported");
   }
 
   @Test
   public void unannotatedRecordAtDepthRejected() throws Exception {
-    var r = ProcessorHarness.compile("baddeep_plain");
-    assertFalse(r.success(), "un-annotated record leaf at depth must fail compilation");
-    assertTrue(r.diagnostics().stream().anyMatch(d ->
-            d.contains("[demo.Plain]") && d.contains("not @JSON-annotated")),
-        "expected not-@JSON-annotated error for [demo.Plain], got: " + r.diagnostics());
+    // Use case: A nested collection whose leaf type lacks the type annotation is a compile error naming the member and
+    // the type.
+    ClassRejectionTest.assertFailsWith("baddeep_plain", "@JSON member [deep] references type [demo.Plain] which is not @JSON-annotated");
   }
 
   @Test
   public void wildcardElementAtDepthRejected() throws Exception {
-    var r = ProcessorHarness.compile("baddeep_raw");
-    assertFalse(r.success(), "List<List<?>> must fail compilation");
-    assertTrue(r.diagnostics().stream().anyMatch(d ->
-            d.contains("element type [?]") && d.contains("wildGrid")),
-        "expected wildcard-element error for [wildGrid], got: " + r.diagnostics());
+    // Use case: A nested collection with an unbounded wildcard element is a compile error naming the member.
+    ClassRejectionTest.assertFailsWith("baddeep_raw", "@JSON member [wildGrid] has an unsupported List element type [?]");
   }
 }
