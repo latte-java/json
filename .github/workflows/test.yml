@@ -1,0 +1,39 @@
+name: test
+
+# Run the tests when code is pushed to `main`
+on:
+  push:
+    branches: [ main, robotdan/ci-test-workflow ]
+
+  # Allows you to run this workflow manually from the Actions tab
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Latte
+        run: |
+          curl -fsSL https://lattejava.org/javaenv/install | bash
+          curl -fsSL https://lattejava.org/cli/install | bash
+          ~/.local/bin/javaenv install 25
+          cat <<EOF > ~/.config/latte/config.properties
+          latteRepositoryS3AccessKeyID=fake
+          latteRepositoryS3SecretAccessKey=fake
+          latteRepositoryS3URL=https://fake.r2.cloudflarestorage.com
+          EOF
+        shell: bash
+      - name: Run the build
+        run: |
+          export PATH=~/.local/bin:$PATH
+          latte clean int
+        shell: bash
+      - name: Archive TestNG reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: testng-reports
+          path: build/test-reports
+          retention-days: 1

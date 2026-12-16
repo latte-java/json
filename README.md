@@ -1,4 +1,4 @@
-# Latte JSON
+# Latte JSON [![test](https://github.com/latte-java/json/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/latte-java/json/actions/workflows/test.yml)
 
 A small, hardened JSON library for Java 25, built as a **compile-time annotation processor**. Annotate a record, class, or sealed interface with `@JSON` and the processor generates a companion serializer/deserializer for it — there is no reflection and no runtime configuration.
 
