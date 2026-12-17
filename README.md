@@ -182,28 +182,28 @@ MIT
 
 Benchmarked with JMH against Jackson databind and Gson; full methodology in [`benchmarks/`](benchmarks/).
 
-- 2026-06-15T00:09:12Z · MacBook Air (Apple M4) · openjdk version "25.0.2" 2026-01-20 LTS
-- Versions: latte 0.4.0, jackson 2.19.0, gson 2.14.0, JMH 1.37
+- 2026-12-17T05:07:45Z · MacBook Air (Apple M4) · openjdk version "25.0.4" 2026-07-21 LTS
+- Versions: latte 0.5.1, jackson 2.23.1, gson 2.15.0, JMH 1.37
 
 ### serialize (ops/sec; alloc bytes/op in parentheses — higher ops and lower alloc are better)
 
 | Scenario | latte                | jackson               | gson                  |
 |----------|----------------------|-----------------------|-----------------------|
-| api      | 702,250 (1640 B/op)  | 602,511 (3048 B/op)   | 345,743 (10456 B/op)  |
-| deep     | 1,221,873 (848 B/op) | 1,140,479 (1904 B/op) | 634,186 (4976 B/op)   |
-| jwt      | 4,568,832 (232 B/op) | 4,069,549 (760 B/op)  | 2,387,330 (1560 B/op) |
-| large    | 8,781 (110120 B/op)  | 8,990 (225407 B/op)   | 4,421 (587745 B/op)   |
-| numbers  | 65,491 (13176 B/op)  | 63,743 (50949 B/op)   | 36,744 (98372 B/op)   |
-| strings  | 140,574 (9992 B/op)  | 137,004 (19197 B/op)  | 50,039 (131952 B/op)  |
+| api      | 704,521 (1640 B/op)  | 560,185 (3048 B/op)   | 331,980 (10456 B/op)  |
+| deep     | 1,202,009 (848 B/op) | 1,114,746 (1904 B/op) | 625,489 (4976 B/op)   |
+| jwt      | 4,491,722 (232 B/op) | 4,078,222 (760 B/op)  | 2,410,575 (1560 B/op) |
+| large    | 8,517 (110120 B/op)  | 8,866 (225408 B/op)   | 4,316 (587745 B/op)   |
+| numbers  | 63,967 (13176 B/op)  | 62,588 (50949 B/op)   | 36,560 (98384 B/op)   |
+| strings  | 140,286 (9992 B/op)  | 118,670 (19197 B/op)  | 51,698 (131952 B/op)  |
 
 ### deserialize (ops/sec; alloc bytes/op in parentheses — higher ops and lower alloc are better)
 
 | Scenario | latte                 | jackson               | gson                  |
 |----------|-----------------------|-----------------------|-----------------------|
-| api      | 311,358 (11984 B/op)  | 261,740 (12736 B/op)  | 221,359 (19072 B/op)  |
-| deep     | 1,502,094 (1728 B/op) | 753,220 (4016 B/op)   | 539,450 (7296 B/op)   |
-| jwt      | 5,005,977 (672 B/op)  | 3,217,211 (1472 B/op) | 1,646,201 (3904 B/op) |
-| large    | 7,370 (343848 B/op)   | 5,764 (344745 B/op)   | 3,105 (772466 B/op)   |
-| numbers  | 29,713 (85872 B/op)   | 23,186 (97552 B/op)   | 14,811 (147728 B/op)  |
-| strings  | 161,630 (21360 B/op)  | 186,747 (22112 B/op)  | 69,609 (82856 B/op)   |
+| api      | 318,569 (12000 B/op)  | 257,523 (12824 B/op)  | 216,906 (19088 B/op)  |
+| deep     | 1,493,005 (1744 B/op) | 727,229 (4128 B/op)   | 516,893 (7312 B/op)   |
+| jwt      | 4,680,823 (688 B/op)  | 3,258,521 (1480 B/op) | 1,606,767 (3920 B/op) |
+| large    | 7,273 (343848 B/op)   | 5,639 (352753 B/op)   | 3,179 (772482 B/op)   |
+| numbers  | 30,306 (85888 B/op)   | 22,714 (98760 B/op)   | 14,768 (147744 B/op)  |
+| strings  | 161,008 (21376 B/op)  | 183,357 (22120 B/op)  | 72,614 (82872 B/op)   |
 
