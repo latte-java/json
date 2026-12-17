@@ -3,6 +3,8 @@
 JMH benchmark suite comparing lattejava-json's generated `@JSON` companions against Jackson databind and
 Gson on identical workloads, in both directions.
 
+The latest results are in [`BENCHMARKS.md`](BENCHMARKS.md).
+
 ## Prerequisites
 
 - **Java 25+** on the PATH (the library targets Java 25 bytecode)
@@ -15,8 +17,18 @@ Gson on identical workloads, in both directions.
 # Full suite: publishes the current tree (latte int), verifies, runs all 36 benchmarks (~15-25 min)
 ./run-benchmarks.sh
 
-# Smoke test: one scenario, 1 fork, reuse the last integration build
-./run-benchmarks.sh --quick --scenarios jwt --skip-int
+# Full suite, then regenerate BENCHMARKS.md and the root README summary from it
+./run-benchmarks.sh --update
+
+# The same, letting the CPU cool down before each library (macOS on Apple Silicon only).
+# Use it for results you publish; it adds the cooldown time.
+./run-benchmarks.sh --cooldown --update
+
+# Smoke test: one scenario, 1 fork, reuse the last build
+./run-benchmarks.sh --quick --scenarios jwt --no-build
+
+# Compare two runs; exits 1 if anything got 5 % worse
+./compare-results.sh results/<before>.json results/<after>.json
 ```
 
 ## Libraries Under Test
@@ -69,21 +81,45 @@ Options:
   --modes <list>       Comma-separated mode list (default: serialize,deserialize)
   --label <name>       Label for the results file
   --output <dir>       Output directory (default: benchmarks/results/)
+  --duration <time>    Warmup and measurement iteration time (e.g. 2s; default: 1s)
   --quick              1 fork, 3 warmup + 3 measurement iterations (smoke runs)
-  --skip-int           Skip 'latte int' at the repo root (reuse the last integration build)
+  --no-build           Skip 'latte int' and the benchmarks build (reuse build/dist/lib)
+  --cooldown           Before each library, wait until the CPU is back within 2°C of its temperature
+                       before the build, so run order gives no library an edge.
+                       macOS on Apple Silicon only; anywhere else it fails before the build.
+  --update             Run update-benchmarks.sh on the results when the run completes
+  --profile <name>     Add a JMH profiler (repeatable): stack, safepoints, async-profiler, ...
+                       gc always runs, since allocation is part of every result.
+  --include <regex>    JMH include regex, replacing the one built from the lists above
+                       (e.g. 'ALatteBenchmark.jwt_deserialize$')
   -h, --help           Show this help
 ```
 
+## Profiling
+
+`--profile` adds JMH profilers on top of `gc`, and `--include` narrows the run to the benchmarks you care
+about. Profiler output prints to the console; the results file keeps only throughput and allocation.
+
+```bash
+# Where does latte spend its time deserializing the jwt scenario?
+./run-benchmarks.sh --quick --no-build --profile stack --include 'ALatteBenchmark.jwt_deserialize$'
+```
+
+Run `java -cp 'build/dist/lib/*' org.openjdk.jmh.Main -lprof` for the profilers your JVM supports.
+
 ## Results
 
-Results are written to `results/YYYY-MM-DDTHH-MM-SSZ[-label].json`:
+Each run writes `results/YYYY-MM-DDTHH-MM-SSZ[-label].json` and copies it to `results/latest.json`. Only
+`latest.json` is committed, so the published report can be regenerated from it.
 
 ```json
 {
   "version": 1,
   "timestamp": "...",
   "system": { "os": "...", "machineModel": "...", "cpuModel": "...", "javaVersion": "..." },
-  "tools": { "jmhVersion": "1.37", "libraryVersions": { "latte": "...", "jackson": "...", "gson": "..." } },
+  "tools": { "jmhVersion": "1.37", "jmhArgs": "-prof gc", "libraryVersions": { "latte": "...", "jackson": "...", "gson": "..." } },
+  "git": { "commit": "5f642b2", "dirty": false },
+  "cooldown": { "limitC": 41.5, "libraries": [ { "library": "latte", "startC": 41.2, "waitedS": 0 } ] },
   "results": [
     { "library": "latte", "scenario": "jwt", "mode": "deserialize",
       "metrics": { "ops_per_sec": 0, "ops_per_sec_error": 0, "alloc_bytes_per_op": 0 } }
@@ -91,23 +127,58 @@ Results are written to `results/YYYY-MM-DDTHH-MM-SSZ[-label].json`:
 }
 ```
 
-Compare two runs (regression tracking):
+Publish results: `update-benchmarks.sh` rewrites the generated part of [`BENCHMARKS.md`](BENCHMARKS.md)
+(a summary, then throughput and allocation tables per direction) and the summary table in the root
+`README.md`. It only touches the text between the `BENCHMARKS:START`/`END` and `README:PERFORMANCE:START`/`END`
+markers.
 
 ```bash
-./compare-results.sh results/<baseline>.json results/<comparison>.json
+./update-benchmarks.sh [results-file]   # default: results/latest.json
 ```
 
-Publish the latest results into the root `README.md` (`## Performance` section):
+## Workflow for a performance change
 
-```bash
-./update-readme.sh [results-file]
-```
+1. On `main`, run a baseline: `./run-benchmarks.sh --label before`.
+2. Make the change.
+3. Run again: `./run-benchmarks.sh --label after`.
+4. Compare: `./compare-results.sh results/<...>-before.json results/<...>-after.json`. Rows that moved by 5 %
+   or more are flagged (`--threshold` changes that) and the script exits 1 if any got worse.
+5. When the change ships, publish with `./update-benchmarks.sh results/<...>-after.json` and commit
+   `results/latest.json` (copy the labelled file over it if a later run replaced it), `BENCHMARKS.md` and
+   `README.md`.
+
+On fanless laptops heat builds up over a long run and later benchmarks run slower. Narrow both runs to the
+same `--scenarios`, or alternate short runs of each side, before trusting a few-percent difference.
+
+## Cooldown
+
+Each library runs in its own JMH invocation, one after another (latte, jackson, gson), and a laptop slows
+down as it heats, so without a pause the run order favors the libraries that go first. With `--cooldown`,
+before each library the script waits until the hottest CPU die sensor is back within 2°C of its reading
+before the build, for up to 30 minutes, so every library starts from the same temperature.
+
+It reads the sensors with `thermal/cpu-temp.swift`, compiled on first use with `swiftc` from the Xcode Command
+Line Tools; no root is needed. The temperature each library started at is in the results file and in the
+run conditions of `BENCHMARKS.md`. On Linux, or on a Mac where the sensors can't be read, `--cooldown` fails
+before the build and says why. `--include` runs a single JMH invocation, so it gets one cooldown at the start.
 
 ## Methodology
 
 - **JMH 1.37**, throughput mode (ops/s), 2 forks, 5 × 1 s warmup + 5 × 1 s measurement per benchmark.
-  `--quick` drops to 1 fork, 3 + 3 for smoke runs.
+  `--quick` drops to 1 fork, 3 + 3 for smoke runs; `--duration` changes the 1 s iteration time.
 - **`-prof gc`** supplies `gc.alloc.rate.norm` (bytes/op) — the allocation headline.
 - Every benchmark runs in its own forked JVM, so libraries never share JIT profiles.
 - Run on an idle machine. Laptop numbers wobble a few percent (thermal, background load); trust ratios
   between libraries and between runs over absolute values.
+
+## Files in this directory
+
+- `run-benchmarks.sh` runs the suite: build, correctness check, JMH per library, then a results file.
+- `update-benchmarks.sh` regenerates `BENCHMARKS.md` and the root README summary from a results file.
+- `compare-results.sh` diffs two results files.
+- `BENCHMARKS.md` is the published report.
+- `src/main/java/.../` holds the model records, one JMH class per library, `Libraries`, `Verify` and
+  `GenerateFixtures`.
+- `src/main/resources/payloads/` holds the checked-in fixtures.
+- `thermal/cpu-temp.swift` reads the CPU die temperature for `--cooldown`.
+- `results/` holds results files; only `latest.json` is committed.

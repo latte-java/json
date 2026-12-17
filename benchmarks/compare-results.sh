@@ -7,37 +7,68 @@
 
 set -euo pipefail
 
-if [[ $# -ne 2 ]]; then
-  echo "Usage: $0 <baseline.json> <comparison.json>"
-  echo "Prints comparison/baseline ratios per (library, scenario, mode)."
-  exit 1
-fi
+usage() {
+  cat <<'EOF'
+Usage: compare-results.sh <baseline.json> <candidate.json> [--threshold N]
 
-BASELINE="$1"
-COMPARISON="$2"
+Prints a Markdown table of the candidate against the baseline per (library, scenario, mode): ops/sec and
+allocation, each with its change in percent. Rows whose ops/sec or allocation moved by at least N percent are
+flagged: ▲ better, ▼ worse.
 
-echo "Baseline:   ${BASELINE} ($(jq -r '.timestamp' "${BASELINE}"))"
-echo "Comparison: ${COMPARISON} ($(jq -r '.timestamp' "${COMPARISON}"))"
+  --threshold N   Flag changes of at least N percent (default: 5)
+
+Exits 1 when any flagged row is worse, so the script can gate a change.
+EOF
+}
+
+THRESHOLD=5
+BASELINE=""
+CANDIDATE=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --threshold) THRESHOLD="$2"; shift 2 ;;
+    -h|--help)   usage; exit 0 ;;
+    *)
+      if   [[ -z "${BASELINE}" ]];  then BASELINE="$1"; shift
+      elif [[ -z "${CANDIDATE}" ]]; then CANDIDATE="$1"; shift
+      else echo "Unexpected argument: $1" >&2; usage; exit 2; fi ;;
+  esac
+done
+
+[[ -f "${BASELINE}" ]]  || { echo "Missing baseline: ${BASELINE}" >&2; usage; exit 2; }
+[[ -f "${CANDIDATE}" ]] || { echo "Missing candidate: ${CANDIDATE}" >&2; usage; exit 2; }
+
+describe() {
+  jq -r '"\(.timestamp) · commit \(.git.commit // "unknown")\(if .git.dirty == true then " (uncommitted changes)" else "" end) · latte \(.tools.libraryVersions.latte)"' "$1"
+}
+echo "Baseline:  ${BASELINE} ($(describe "${BASELINE}"))"
+echo "Candidate: ${CANDIDATE} ($(describe "${CANDIDATE}"))"
 echo ""
-printf "%-9s %-10s %-13s %12s %12s %8s %10s %10s %8s\n" \
-  "Library" "Scenario" "Mode" "Ops/s A" "Ops/s B" "Ratio" "Alloc A" "Alloc B" "Ratio"
-printf '%.0s-' {1..100}; echo ""
 
-jq -n -r --slurpfile a "${BASELINE}" --slurpfile b "${COMPARISON}" '
-  ($a[0].results | map({key: "\(.library)/\(.scenario)/\(.mode)", value: .metrics}) | from_entries) as $base |
-  $b[0].results[] |
-  . as $r |
-  ($base["\($r.library)/\($r.scenario)/\($r.mode)"] // null) as $bm |
-  select($bm != null) |
-  [$r.library, $r.scenario, $r.mode,
-   ($bm.ops_per_sec), ($r.metrics.ops_per_sec), ($r.metrics.ops_per_sec / $bm.ops_per_sec),
-   ($bm.alloc_bytes_per_op // 0), ($r.metrics.alloc_bytes_per_op // 0),
-   (if ($bm.alloc_bytes_per_op // 0) > 0 then (($r.metrics.alloc_bytes_per_op // 0) / $bm.alloc_bytes_per_op) else 0 end)]
-  | @tsv' | \
-  while IFS=$'\t' read -r lib scn mode opsa opsb ratio alla allb allr; do
-    printf "%-9s %-10s %-13s %12.0f %12.0f %7.2fx %10.1f %10.1f %7.2fx\n" \
-      "${lib}" "${scn}" "${mode}" "${opsa}" "${opsb}" "${ratio}" "${alla}" "${allb}" "${allr}"
-  done
+# Prints the table, then a last line of "REGRESSED" or "OK".
+OUTPUT="$(jq -n -r --slurpfile a "${BASELINE}" --slurpfile b "${CANDIDATE}" --argjson t "${THRESHOLD}" '
+  def commas: (round | tostring) as $s | ($s | length) as $n
+    | [range(0; $n) | $s[.:. + 1] + (if . < $n - 1 and ($n - . - 1) % 3 == 0 then "," else "" end)] | join("");
+  def delta($old; $new): if $old == null or $new == null or $old == 0 then null else ($new - $old) / $old * 100 end;
+  def fmt: if . == null then "—" else (if . > 0 then "+" else "" end) + (. * 10 | round / 10 | tostring) + " %" end;
+  # ops/sec: up is better. Allocation: down is better.
+  def flag($ops; $alloc):
+    [(if $ops != null and $ops <= -$t then "▼" elif $ops != null and $ops >= $t then "▲" else empty end),
+     (if $alloc != null and $alloc >= $t then "▼" elif $alloc != null and $alloc <= -$t then "▲" else empty end)]
+    | if index("▼") then "▼" elif index("▲") then "▲" else "" end;
+  ($a[0].results | map({key: "\(.library)/\(.scenario)/\(.mode)", value: .metrics}) | from_entries) as $base
+  | [$b[0].results[] | . as $r | $base["\(.library)/\(.scenario)/\(.mode)"] as $old | select($old != null)
+     | delta($old.ops_per_sec; $r.metrics.ops_per_sec) as $dops
+     | delta($old.alloc_bytes_per_op; $r.metrics.alloc_bytes_per_op) as $dalloc
+     | {row: "| \(.library) | \(.scenario) | \(.mode) | \($old.ops_per_sec | commas) | \(.metrics.ops_per_sec | commas) | \($dops | fmt) | \($old.alloc_bytes_per_op // 0 | commas) | \(.metrics.alloc_bytes_per_op // 0 | commas) | \($dalloc | fmt) | \(flag($dops; $dalloc)) |",
+        worse: (flag($dops; $dalloc) == "▼")}] as $rows
+  | "| Library | Scenario | Mode | Ops/sec A | Ops/sec B | Δ ops | Alloc B/op A | Alloc B/op B | Δ alloc | Flag |",
+    "|:--|:--|:--|--:|--:|--:|--:|--:|--:|:-:|",
+    ($rows[] | .row),
+    (if any($rows[]; .worse) then "REGRESSED" else "OK" end)
+')"
 
+echo "${OUTPUT}" | sed '$d'
 echo ""
-echo "Ops ratio > 1.00 means the comparison run is faster; alloc ratio < 1.00 means it allocates less."
+echo "A is the baseline, B the candidate. Flagged at ±${THRESHOLD} %. JMH error bars on a laptop are often a few percent."
+[[ "$(echo "${OUTPUT}" | tail -1)" == "OK" ]]

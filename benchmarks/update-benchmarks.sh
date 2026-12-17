@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+
+#
+# Copyright (c) 2026 The Latte Project
+# SPDX-License-Identifier: MIT
+#
+
+# Regenerates the report in benchmarks/BENCHMARKS.md and the summary in the root README.md from one results file
+# (default: results/latest.json). Only the text between each file's markers is replaced.
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+REPORT="${SCRIPT_DIR}/BENCHMARKS.md"
+README="${ROOT_DIR}/README.md"
+
+RESULT_FILE="${1:-${SCRIPT_DIR}/results/latest.json}"
+if [[ ! -f "${RESULT_FILE}" ]]; then
+  echo "ERROR: ${RESULT_FILE} not found. Run ./run-benchmarks.sh first or pass a results file."
+  exit 1
+fi
+echo "Using ${RESULT_FILE}"
+
+# Shared jq definitions. Libraries and scenarios render in a fixed order (latte first, scenarios small to large);
+# anything else in the results file is appended in sorted order.
+JQ_DEFS='
+  def commas: (round | tostring) as $s | ($s | length) as $n
+    | [range(0; $n) | $s[.:. + 1] + (if . < $n - 1 and ($n - . - 1) % 3 == 0 then "," else "" end)] | join("");
+  def pct: (. * 100 | commas) + " %";
+  def mode_name: {serialize: "Serialize", deserialize: "Deserialize"}[.] // .;
+  def ordered($preferred): . as $present | ($preferred | map(select(. as $p | $present | index($p))))
+    + ($present - $preferred | sort);
+  def libraries: [.results[].library] | unique | ordered(["latte", "jackson", "gson"]);
+  def scenarios: [.results[].scenario] | unique | ordered(["jwt", "api", "deep", "strings", "numbers", "large"]);
+  def modes: [.results[].mode] | unique | ordered(["serialize", "deserialize"]);
+  def metric($lib; $scenario; $mode; $key):
+    first(.results[] | select(.library == $lib and .scenario == $scenario and .mode == $mode) | .metrics[$key]) // null;
+  def geomean: if length == 0 then null else (map(log) | add / length | exp) end;
+  # Geometric mean, across scenarios, of this library relative to latte.
+  def relative($lib; $mode; $key): . as $r
+    | [$r | scenarios[] as $s | [$r | metric($lib; $s; $mode; $key), metric("latte"; $s; $mode; $key)]
+       | select(.[0] != null and .[1] != null and .[1] > 0) | .[0] / .[1]]
+    | geomean;
+  def summary: . as $r
+    | "| Library | " + ([modes[] | "\(mode_name) ops/sec"] + [modes[] | "\(mode_name) alloc"] | join(" | ")) + " |",
+      "|:--------|" + ([modes[], modes[] | "--:"] | join("|")) + "|",
+      (libraries[] as $l
+        | "| \($l) | " + ([$r | modes[] as $m | $r | relative($l; $m; "ops_per_sec") | if . == null then "—" else pct end]
+            + [$r | modes[] as $m | $r | relative($l; $m; "alloc_bytes_per_op") | if . == null then "—" else pct end]
+            | join(" | ")) + " |");
+  def run_line:
+    "\(.timestamp[0:10]) · \(.system.machineModel) (\(.system.cpuModel)) · \(.system.javaVersion)"
+    + " · latte \(.tools.libraryVersions.latte), jackson \(.tools.libraryVersions.jackson), gson \(.tools.libraryVersions.gson)";
+'
+
+REPORT_BODY="$(mktemp)"
+README_BODY="$(mktemp)"
+trap 'rm -f "${REPORT_BODY}" "${README_BODY}"' EXIT
+
+jq -r "${JQ_DEFS}"'
+  def scenario_label: {
+    jwt: "jwt (215 B claims)", api: "api (1.5 KB resource)", deep: "deep (0.8 KB, depth 14)",
+    strings: "strings (10 KB escapes/unicode)", numbers: "numbers (13 KB)", large: "large (110 KB, 1,000 records)"
+  }[.] // .;
+  def mode_title: {serialize: "Serialize (object → byte[])", deserialize: "Deserialize (byte[] → object)"}[.] // .;
+  # One table: scenarios as rows, libraries as columns, each non-latte cell carrying its ratio to latte.
+  def table($mode; $key): . as $r
+    | "| Scenario | " + (libraries | join(" | ")) + " |",
+      "|:---------|" + ([libraries[] | "--:"] | join("|")) + "|",
+      (scenarios[] as $s
+        | ($r | metric("latte"; $s; $mode; $key)) as $base
+        | "| \($s | scenario_label) | "
+          + ([$r | libraries[] as $l | $r | metric($l; $s; $mode; $key)
+              | if . == null then "—"
+                elif $l == "latte" or $base == null or $base <= 0 then commas
+                else "\(commas) (\(. / $base | pct))" end]
+             | join(" | ")) + " |");
+  . as $r
+  | "## Summary",
+    "",
+    "Each library relative to latte (latte = 100 %), as the geometric mean across all scenarios. For ops/sec higher is better; for allocation lower is better.",
+    "",
+    summary,
+    "",
+    (modes[] as $m
+      | "## \($m | mode_title)",
+        "",
+        "### Throughput (ops/sec, higher is better)",
+        "",
+        ($r | table($m; "ops_per_sec")),
+        "",
+        "### Allocation (bytes/op, lower is better)",
+        "",
+        ($r | table($m; "alloc_bytes_per_op")),
+        ""),
+    "## Run conditions",
+    "",
+    "| | |",
+    "|:--|:--|",
+    "| Date | \(.timestamp) |",
+    "| Machine | \(.system.machineModel), \(.system.cpuModel), \(.system.cpuCores) cores, \(.system.ramGB) GB RAM |",
+    "| OS | \(.system.osVersion) (\(.system.arch)) |",
+    "| Java | \(.system.javaVersion) |",
+    "| Versions | latte \(.tools.libraryVersions.latte), jackson \(.tools.libraryVersions.jackson), gson \(.tools.libraryVersions.gson), JMH \(.tools.jmhVersion) |",
+    "| Cooldown | \(if .cooldown == null then "off" else "each library started at or below \(.cooldown.limitC) °C: "
+      + ([.cooldown.libraries[] | "\(.library) \(.startC // "?") °C" + (if .waitedS >= 15 then " after \(.waitedS) s" else "" end)]
+         | join(", ")) end) |",
+    "| JMH args | `\(.tools.jmhArgs // "-prof gc")` (on top of the @Fork/@Warmup/@Measurement defaults in the benchmark classes) |",
+    "| Commit | \(.git.commit // "unknown")\(if .git.dirty == true then " (uncommitted changes)" else "" end) |"
+' "${RESULT_FILE}" > "${REPORT_BODY}"
+
+jq -r "${JQ_DEFS}"'
+  summary,
+  "",
+  "_\(run_line)._"
+' "${RESULT_FILE}" > "${README_BODY}"
+
+# Replaces the lines between the start and end markers in a file, keeping the markers.
+replace_between() {
+  local file="$1" start="$2" end="$3" body="$4"
+  if ! grep -qF "${start}" "${file}" || ! grep -qF "${end}" "${file}"; then
+    echo "ERROR: ${file} has no ${start} / ${end} markers."
+    exit 1
+  fi
+  awk -v start="${start}" -v end="${end}" -v body="${body}" '
+    index($0, start) { print; print ""; while ((getline line < body) > 0) print line; close(body); print ""; skip = 1; next }
+    index($0, end)   { skip = 0 }
+    !skip            { print }
+  ' "${file}" > "${file}.tmp"
+  mv "${file}.tmp" "${file}"
+  echo "Updated ${file}"
+}
+
+replace_between "${REPORT}" "<!-- BENCHMARKS:START -->" "<!-- BENCHMARKS:END -->" "${REPORT_BODY}"
+replace_between "${README}" "<!-- README:PERFORMANCE:START -->" "<!-- README:PERFORMANCE:END -->" "${README_BODY}"
