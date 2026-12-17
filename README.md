@@ -21,9 +21,19 @@ dependencies {
 }
 ```
 
+The processor only works in a named module. Require the annotations in your `module-info.java`:
+
+```java
+module com.example {
+  requires static org.lattejava.json;
+}
+```
+
+`static` is enough. The annotations are source-only and the processor generates its runtime into your module (see [Exporting the config types](#exporting-the-config-types)), so this jar isn't needed at run time.
+
 ## Usage
 
-Annotate a type with `@JSON` (the type must live in a named module — i.e. have a `module-info.java`):
+Annotate a type with `@JSON`:
 
 ```java
 import org.lattejava.json.JSON;
@@ -50,13 +60,49 @@ String pretty = ClaimsJSON.toPrettyString(claims);  // indented two spaces per l
 
 Records, classes (with a `@JSONConstructor`, a `@JSONBuilder`, or bean accessors), and sealed `@JSONTypeInfo` interfaces (polymorphic hierarchies) are all supported.
 
+Parse failures throw `JSONProcessingException`. Catch the copy generated into your module, `<module>.internal.JSONProcessingException` (`com.example.internal.JSONProcessingException` for the module above), not `org.lattejava.json.JSONProcessingException`, which the generated code never throws.
+
+### Member types
+
+| Kind        | Types                                                                                                   |
+|-------------|---------------------------------------------------------------------------------------------------------|
+| Scalars     | primitives, boxed primitives, `String`, `BigInteger`, `BigDecimal`, enums, `UUID`, `java.time` types    |
+| Nested      | other `@JSON` records and classes, and sealed `@JSONTypeInfo` interfaces                                |
+| Collections | `List`, `Set`, and `Map`, nested to any depth; `Map` keys must be `String`, `UUID`, an enum, or a `java.time` type |
+| Dynamic     | `Map<String, Object>` (see [Dynamic JSON values](#dynamic-json-values))                                 |
+
+Any other type is a compile error unless the member opts into `@JSONField(asString = true)`.
+
+### Polymorphism
+
+Annotate a sealed interface with both `@JSON` and `@JSONTypeInfo`, and each permitted subtype with `@JSON`. `@JSONSubtype` sets a subtype's discriminator value; without it the value is the subtype's simple class name.
+
+```java
+@JSON
+@JSONTypeInfo(property = "type")
+public sealed interface Pet permits Cat, Dog {}
+
+@JSON
+@JSONSubtype("cat")
+public record Cat(String name, boolean indoor) implements Pet {}
+
+@JSON
+@JSONSubtype("dog")
+public record Dog(String name, String breed) implements Pet {}
+```
+
+```java
+Pet pet = PetJSON.fromJSON("""
+    {"type": "cat", "name": "Tom", "indoor": true}""");  // a Cat
+```
+
 ### Annotations
 
 | Annotation         | Applies to                  | Purpose                                                                                                                             |
 |--------------------|-----------------------------|-------------------------------------------------------------------------------------------------------------------------------------|
 | `@JSON`            | type                        | Marks a type for code generation. Options: `naming` (default `IDENTITY`), `omitNulls` (default `true`), `strict` (default `false`). |
 | `@JSONField`       | member                      | Per-member config: `name`, `ignore`, `format`, `instant`, `readOnly`, `writeOnly`, `asString`.                                      |
-| `@JSONCatchAll`    | `Map<String, Object>` field | Bucket that collects unknown JSON keys.                                                                                             |
+| `@JSONCatchAll`    | `Map<String, Object>` member | Bucket that collects unknown JSON keys.                                                                                             |
 | `@JSONRaw`         | `String` member             | Receives the verbatim JSON text of the object being deserialized. Deserialize-only; it owns no JSON key.                            |
 | `@JSONConstructor` | constructor                 | The constructor to use when deserializing a non-record class.                                                                       |
 | `@JSONBuilder`     | static factory method       | The no-argument factory returning a builder to deserialize an immutable class through.                                              |
@@ -96,7 +142,7 @@ Every member method is called once per parse, with `null` for a key the document
 
 ### Dynamic JSON values
 
-Members typed as `Map<String, Object>`, `@JSONCatchAll` buckets, and `Object`-typed values accept arbitrary JSON, mapped to natural Java shapes:
+Members typed as `Map<String, Object>`, including `@JSONCatchAll` buckets, accept arbitrary JSON values, mapped to natural Java shapes. `Map<String, Object>` must be the member's own type: a member typed `Object`, or `Object` inside a `List` or a nested `Map`, is a compile error.
 
 | JSON                        | Java                                      |
 |-----------------------------|-------------------------------------------|
@@ -115,11 +161,17 @@ Serializing dynamic values additionally accepts `Integer`, `Short`, `Byte`, `Flo
 
 Deserialization rejects any top-level value that is not a JSON object. Top-level arrays, strings, numbers, booleans, and `null` all throw `JSONProcessingException`. The library targets JWT and OpenAPI DTOs, which guarantee object envelopes.
 
-### Member options
+### `@JSONField` options
 
-| Option               | Applies to           | Effect                                                                                              |
-|----------------------|----------------------|-----------------------------------------------------------------------------------------------------|
-| `asString`           | any unsupported type | Carry the member as a JSON string, read through its `public T(String)` constructor or `public static T of(String)` factory and written through `toString()`. Opt-in only — never inferred. |
+| Option      | Applies to                                                             | Effect                                                                                                    |
+|-------------|------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------|
+| `name`      | any member                                                             | Explicit JSON key, used verbatim in place of the `naming` strategy.                                       |
+| `ignore`    | any member                                                             | Leave the member out of JSON in both directions.                                                          |
+| `readOnly`  | any member                                                             | Serialize only; an incoming key for it is treated as unknown.                                             |
+| `writeOnly` | any member                                                             | Deserialize only; never written.                                                                          |
+| `format`    | `LocalDate`, `LocalDateTime`, `OffsetDateTime`, `ZonedDateTime`, `Instant` | A `DateTimeFormatter` pattern in place of ISO-8601, checked at compile time. `Instant` patterns use UTC. |
+| `instant`   | `Instant`                                                              | `ISO` (default), `EPOCH_SECONDS`, or `EPOCH_MILLIS`. Can't be combined with `format`.                     |
+| `asString`  | any unsupported type                                                   | Carry the member as a JSON string, read through its `public T(String)` constructor or `public static T of(String)` factory and written through `toString()`. Opt-in only, never inferred. |
 
 ### Parse-time defense
 
@@ -174,10 +226,6 @@ Run a single test:
 latte test --test=JSONWriterTest
 ```
 
-## License
-
-MIT
-
 ## Performance
 
 Benchmarked with JMH against Jackson databind and Gson; full methodology in [`benchmarks/`](benchmarks/).
@@ -207,3 +255,6 @@ Benchmarked with JMH against Jackson databind and Gson; full methodology in [`be
 | numbers  | 30,306 (85888 B/op)   | 22,714 (98760 B/op)   | 14,768 (147744 B/op)  |
 | strings  | 161,008 (21376 B/op)  | 183,357 (22120 B/op)  | 72,614 (82872 B/op)   |
 
+## License
+
+MIT
