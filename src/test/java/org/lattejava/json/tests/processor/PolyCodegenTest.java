@@ -144,4 +144,16 @@ public class PolyCodegenTest {
           {"petType":"kitty","name":"Whiskers","lives":9}""");
     }
   }
+
+  @Test
+  public void unknownDiscriminatorIsBoundedInTheError() throws Exception {
+    // Use case: A very long unclaimed discriminator value is quoted in the error only up to the display limit.
+    try (var loader = (URLClassLoader) poly.loader()) {
+      Class<?> petJson = loader.loadClass("demo.internal.PetJSON");
+      var e = expectThrows(InvocationTargetException.class,
+          () -> petJson.getMethod("fromJSON", String.class).invoke(null, """
+              {"petType":"{{value}}"}""".replace("{{value}}", "F".repeat(5000))));
+      assertEquals(e.getCause().getMessage(), "Unknown discriminator value [" + "F".repeat(100) + "...] for [petType]");
+    }
+  }
 }

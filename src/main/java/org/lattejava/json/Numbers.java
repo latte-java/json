@@ -17,6 +17,21 @@ public final class Numbers {
   private Numbers() {
   }
 
+  /** A magnitude past the type's range converts to infinity, which is not a JSON number and cannot be written back. */
+  private static double finite(double converted, Number value) {
+    if (Double.isInfinite(converted)) {
+      throw new JSONProcessingException("Value [" + value + "] out of range for [double]");
+    }
+    return converted;
+  }
+
+  private static float finite(float converted, Number value) {
+    if (Float.isInfinite(converted)) {
+      throw new JSONProcessingException("Value [" + value + "] out of range for [float]");
+    }
+    return converted;
+  }
+
   public static BigInteger toBigIntegerExact(BigDecimal value) {
     try {
       return value.toBigIntegerExact();
@@ -32,6 +47,22 @@ public final class Numbers {
           "Value [" + value + "] out of range for [byte]");
     }
     return (byte) value;
+  }
+
+  public static double toFiniteDouble(BigDecimal value) {
+    return finite(value.doubleValue(), value);
+  }
+
+  public static double toFiniteDouble(BigInteger value) {
+    return finite(value.doubleValue(), value);
+  }
+
+  public static float toFiniteFloat(BigDecimal value) {
+    return finite(value.floatValue(), value);
+  }
+
+  public static float toFiniteFloat(BigInteger value) {
+    return finite(value.floatValue(), value);
   }
 
   public static int toIntExact(BigDecimal value) {

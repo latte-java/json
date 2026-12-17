@@ -31,6 +31,7 @@ public final class JSONParser {
   private static final int NUMBER_DECIMAL = 2;
   private static final int NUMBER_LONG = 0;
   private static final ThreadLocal<byte[]> SCRATCH = ThreadLocal.withInitial(() -> new byte[512]);
+  private static final int SCRATCH_RETAIN_LIMIT = 1 << 20;
   private final DuplicateKeyPolicy duplicateKeyPolicy;
   private int len;
   private final int maxArrayElements;
@@ -55,6 +56,18 @@ public final class JSONParser {
     this.maxObjectMembers = config.maxObjectMembers();
     this.maxArrayElements = config.maxArrayElements();
     this.duplicateKeyPolicy = config.duplicateKeyPolicy();
+  }
+
+  /**
+   * Grows the decode scratch to {@code size}. A buffer past the retain limit serves this string only, so one
+   * oversized document does not hold its memory for the life of the thread.
+   */
+  private static byte[] growScratch(byte[] scratch, int size) {
+    byte[] grown = Arrays.copyOf(scratch, size);
+    if (size <= SCRATCH_RETAIN_LIMIT) {
+      SCRATCH.set(grown);
+    }
+    return grown;
   }
 
   private static boolean isWhitespace(byte c) {
@@ -151,8 +164,7 @@ public final class JSONParser {
       if (p > runStart) {
         int count = p - runStart;
         if (n + count > scratch.length) {
-          scratch = Arrays.copyOf(scratch, Math.max(scratch.length << 1, n + count));
-          SCRATCH.set(scratch);
+          scratch = growScratch(scratch, Math.max(scratch.length << 1, n + count));
         }
         System.arraycopy(src, runStart, scratch, n, count);
         n += count;
@@ -173,8 +185,7 @@ public final class JSONParser {
         throw error("Unterminated escape sequence");
       }
       if (n + 4 > scratch.length) {
-        scratch = Arrays.copyOf(scratch, scratch.length << 1);
-        SCRATCH.set(scratch);
+        scratch = growScratch(scratch, scratch.length << 1);
       }
       int esc = src[p + 1] & 0xFF;
       p += 2;
@@ -204,8 +215,7 @@ public final class JSONParser {
             }
             int cp = Character.toCodePoint((char) code, (char) low);
             if (n + 4 > scratch.length) {
-              scratch = Arrays.copyOf(scratch, scratch.length << 1);
-              SCRATCH.set(scratch);
+              scratch = growScratch(scratch, scratch.length << 1);
             }
             scratch[n++] = (byte) (0xF0 | (cp >> 18));
             scratch[n++] = (byte) (0x80 | ((cp >> 12) & 0x3F));
@@ -570,7 +580,7 @@ public final class JSONParser {
         }
         if (repeated && duplicateKeyPolicy == DuplicateKeyPolicy.REJECT) {
           // A known key was matched as raw bytes and never decoded; an escaped one already has its String.
-          throw error("Duplicate JSON key [" + (key != null ? key : stringFrom(keyStart, keyEnd)) + "]");
+          throw error("Duplicate JSON key [" + Conversions.display(key != null ? key : stringFrom(keyStart, keyEnd)) + "]");
         }
       }
 
@@ -677,7 +687,9 @@ public final class JSONParser {
     char[] out = CHAR_SCRATCH.get();
     if (out.length < count) {
       out = new char[Math.max(512, count)];
-      CHAR_SCRATCH.set(out);
+      if (count <= SCRATCH_RETAIN_LIMIT) {
+        CHAR_SCRATCH.set(out);
+      }
     }
     int n = 0;
     int p = start;
@@ -838,7 +850,7 @@ public final class JSONParser {
       int p = 0;
       while (p < len && p < errorPos && isWhitespace(src[p])) p++;
       if (p < len && src[p] == '{') {
-        walkValue(p, errorPos, path);
+        walkValue(p, errorPos, path, 1);
       }
     } catch (RuntimeException ignored) {
       // Path reconstruction must never mask the original error.
@@ -848,10 +860,11 @@ public final class JSONParser {
 
   /**
    * Walks the value starting at {@code p}. Returns the offset after the value, or {@code -1} if
-   * {@code errorPos} falls inside it — in which case {@code path} holds the segments leading to it.
+   * {@code errorPos} falls inside it — in which case {@code path} holds the segments leading to it. The walk stops at
+   * the nesting cap, where the path ends: a scan-ahead can fail beyond malformed content that no pass checked.
    */
-  private int walkValue(int p, int errorPos, StringBuilder path) {
-    if (p >= errorPos) {
+  private int walkValue(int p, int errorPos, StringBuilder path, int depth) {
+    if (p >= errorPos || depth > maxNestingDepth) {
       return -1;
     }
     byte c = src[p];
@@ -872,8 +885,8 @@ public final class JSONParser {
         p++;
         while (p < len && isWhitespace(src[p])) p++;
         int mark = path.length();
-        path.append('.').append(key);
-        int end = walkValue(p, errorPos, path);
+        path.append('.').append(Conversions.display(key));
+        int end = walkValue(p, errorPos, path, depth + 1);
         if (end < 0) return -1;
         path.setLength(mark);
         p = end;
@@ -896,7 +909,7 @@ public final class JSONParser {
         // error at the value start belongs to the element — append before the errorPos check.
         int mark = path.length();
         path.append('[').append(index).append(']');
-        int end = walkValue(p, errorPos, path);
+        int end = walkValue(p, errorPos, path, depth + 1);
         if (end < 0) return -1;
         path.setLength(mark);
         p = end;

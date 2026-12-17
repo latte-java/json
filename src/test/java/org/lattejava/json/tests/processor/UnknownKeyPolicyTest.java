@@ -227,4 +227,25 @@ public class UnknownKeyPolicyTest {
       assertEquals(e.getCause().getMessage(), "Key [age] of type [StrictUser] cannot be read from a JSON string");
     }
   }
+
+  /** A JSON value of each kind a strict type reports through a different callback. */
+  @DataProvider
+  public Object[][] unknownKeyValues() {
+    return new Object[][]{{"1"}, {"{}"}, {"[]"}};
+  }
+
+  @Test(dataProvider = "unknownKeyValues")
+  public void strictBoundsAnUnknownKeyInTheError(String value) throws Exception {
+    // Use case: A very long unknown key is quoted by a strict type only up to the display limit, whatever its value.
+    var r = ProcessorHarness.compile("strict");
+    assertTrue(r.success(), r.diagnostics().toString());
+    try (var loader = (URLClassLoader) r.loader()) {
+      Class<?> sj = loader.loadClass("demo.internal.StrictUserJSON");
+      String json = """
+          {"{{key}}":{{value}}}""".replace("{{key}}", "K".repeat(5000)).replace("{{value}}", value);
+      var e = expectThrows(InvocationTargetException.class,
+          () -> sj.getMethod("fromJSON", String.class).invoke(null, json));
+      assertEquals(e.getCause().getMessage(), "Unknown JSON key [" + "K".repeat(100) + "...] for type [StrictUser]");
+    }
+  }
 }

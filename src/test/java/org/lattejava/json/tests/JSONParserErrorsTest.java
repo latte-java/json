@@ -177,4 +177,25 @@ public class JSONParserErrorsTest {
     var e = parseAndCatch(open.append(close).toString());
     assertTrue(e.getMessage().startsWith("Maximum nesting depth [64] exceeded at path ["), e.getMessage());
   }
+
+  @Test
+  public void longOrControlKeysAreBoundedInTheErrorPath() {
+    // Use case: A key quoted in an error path is cut off past the display limit and has control characters escaped.
+    String json = """
+        {"{{key}}":{"a\\nb":tru}}""".replace("{{key}}", "K".repeat(5000));
+    var e = expectThrows(JSONProcessingException.class, () -> new JSONParser().parse(json, new AnyObjectObserver()));
+    assertEquals(e.getMessage(), "Invalid literal at path [$." + "K".repeat(100) + "....a\\u000ab] position [5012]");
+  }
+
+  @Test
+  public void rejectedDuplicateKeyIsBoundedInTheError() {
+    // Use case: A repeated key quoted by the reject policy is cut off past the display limit.
+    String key = "K".repeat(5000);
+    String json = """
+        {"{{key}}":1,"{{key}}":2}""".replace("{{key}}", key);
+    var parser = new JSONParser(JSONParserConfig.builder().duplicateKeyPolicy(DuplicateKeyPolicy.REJECT).build());
+    var e = expectThrows(JSONProcessingException.class, () -> parser.parse(json, new AnyObjectObserver()));
+    String shown = "K".repeat(100) + "...";
+    assertEquals(e.getMessage(), "Duplicate JSON key [" + shown + "] at path [$." + shown + "] position [10009]");
+  }
 }

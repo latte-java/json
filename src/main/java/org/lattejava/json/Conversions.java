@@ -17,7 +17,40 @@ import module java.base;
  * @author Brian Pontarelli
  */
 public final class Conversions {
+  private static final int DISPLAY_LIMIT = 100;
+
   private Conversions() {
+  }
+
+  /**
+   * Prepares an input-derived value for an error message: at most {@value #DISPLAY_LIMIT} characters, followed by
+   * {@code ...} when cut, with control characters written as Unicode escapes. Input reaches messages
+   * through invalid values and unknown keys, and messages reach logs, so neither its length nor a line break in it
+   * may pass through unchanged.
+   */
+  public static String display(String value) {
+    int length = Math.min(value.length(), DISPLAY_LIMIT);
+    boolean unchanged = length == value.length();
+    for (int i = 0; unchanged && i < length; i++) {
+      unchanged = !Character.isISOControl(value.charAt(i));
+    }
+    if (unchanged) {
+      return value;
+    }
+
+    StringBuilder out = new StringBuilder(length + 16);
+    for (int i = 0; i < length; i++) {
+      char c = value.charAt(i);
+      if (Character.isISOControl(c)) {
+        out.append(String.format("\\u%04x", (int) c));
+      } else {
+        out.append(c);
+      }
+    }
+    if (length < value.length()) {
+      out.append("...");
+    }
+    return out.toString();
   }
 
   /**
@@ -34,10 +67,10 @@ public final class Conversions {
     try {
       converted = factory.apply(value);
     } catch (RuntimeException e) {
-      throw new JSONProcessingException("Value [" + value + "] is not a valid [" + type + "]", e);
+      throw new JSONProcessingException("Value [" + display(value) + "] is not a valid [" + type + "]", e);
     }
     if (converted == null) {
-      throw new JSONProcessingException("Value [" + value + "] is not a valid [" + type + "]");
+      throw new JSONProcessingException("Value [" + display(value) + "] is not a valid [" + type + "]");
     }
     return converted;
   }
@@ -61,16 +94,29 @@ public final class Conversions {
     try {
       return Duration.parse(value);
     } catch (DateTimeException e) {
-      throw new JSONProcessingException("Value [" + value + "] is not a valid Duration", e);
+      throw new JSONProcessingException("Value [" + display(value) + "] is not a valid Duration", e);
     }
   }
 
+  /** The JDK's exception is not kept as the cause: its message repeats the whole value, unbounded and unescaped. */
   public static <E extends Enum<E>> E toEnum(Class<E> type, String value) {
     try {
       return Enum.valueOf(type, value);
     } catch (IllegalArgumentException e) {
       throw new JSONProcessingException(
-          "Value [" + value + "] is not a constant of enum [" + type.getSimpleName() + "]", e);
+          "Value [" + display(value) + "] is not a constant of enum [" + type.getSimpleName() + "]");
+    }
+  }
+
+  /**
+   * Parses a member that carries a custom {@code @JSONField(format)} pattern. {@code query} is the target type's
+   * {@code Type::from}; {@code type} names it for the message.
+   */
+  public static <T> T toFormatted(DateTimeFormatter formatter, String value, TemporalQuery<T> query, String type) {
+    try {
+      return formatter.parse(value, query);
+    } catch (DateTimeException e) {
+      throw new JSONProcessingException("Value [" + display(value) + "] is not a valid " + type, e);
     }
   }
 
@@ -78,7 +124,7 @@ public final class Conversions {
     try {
       return Instant.parse(value);
     } catch (DateTimeException e) {
-      throw new JSONProcessingException("Value [" + value + "] is not a valid Instant", e);
+      throw new JSONProcessingException("Value [" + display(value) + "] is not a valid Instant", e);
     }
   }
 
@@ -95,7 +141,7 @@ public final class Conversions {
     try {
       return LocalDate.parse(value);
     } catch (DateTimeException e) {
-      throw new JSONProcessingException("Value [" + value + "] is not a valid LocalDate", e);
+      throw new JSONProcessingException("Value [" + display(value) + "] is not a valid LocalDate", e);
     }
   }
 
@@ -103,7 +149,7 @@ public final class Conversions {
     try {
       return LocalDateTime.parse(value);
     } catch (DateTimeException e) {
-      throw new JSONProcessingException("Value [" + value + "] is not a valid LocalDateTime", e);
+      throw new JSONProcessingException("Value [" + display(value) + "] is not a valid LocalDateTime", e);
     }
   }
 
@@ -111,7 +157,7 @@ public final class Conversions {
     try {
       return OffsetDateTime.parse(value);
     } catch (DateTimeException e) {
-      throw new JSONProcessingException("Value [" + value + "] is not a valid OffsetDateTime", e);
+      throw new JSONProcessingException("Value [" + display(value) + "] is not a valid OffsetDateTime", e);
     }
   }
 
@@ -119,15 +165,16 @@ public final class Conversions {
     try {
       return Period.parse(value);
     } catch (DateTimeException e) {
-      throw new JSONProcessingException("Value [" + value + "] is not a valid Period", e);
+      throw new JSONProcessingException("Value [" + display(value) + "] is not a valid Period", e);
     }
   }
 
+  /** The JDK's exception is not kept as the cause: its message repeats the whole value, unbounded and unescaped. */
   public static UUID toUUID(String value) {
     try {
       return UUID.fromString(value);
     } catch (IllegalArgumentException e) {
-      throw new JSONProcessingException("Value [" + value + "] is not a valid UUID", e);
+      throw new JSONProcessingException("Value [" + display(value) + "] is not a valid UUID");
     }
   }
 
@@ -135,7 +182,7 @@ public final class Conversions {
     try {
       return ZonedDateTime.parse(value);
     } catch (DateTimeException e) {
-      throw new JSONProcessingException("Value [" + value + "] is not a valid ZonedDateTime", e);
+      throw new JSONProcessingException("Value [" + display(value) + "] is not a valid ZonedDateTime", e);
     }
   }
 }

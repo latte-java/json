@@ -16,8 +16,8 @@ ${switch (source) {
     case "java.math.BigDecimal" -> "new java.math.BigDecimal(value)";
     case "java.math.BigInteger" -> "value";
     case "byte", "java.lang.Byte" -> "Numbers.toByteExact(Numbers.toLongExact(value))";
-    case "double", "java.lang.Double" -> "value.doubleValue()";
-    case "float", "java.lang.Float" -> "value.floatValue()";
+    case "double", "java.lang.Double" -> "Numbers.toFiniteDouble(value)";
+    case "float", "java.lang.Float" -> "Numbers.toFiniteFloat(value)";
     case "int", "java.lang.Integer" -> "Numbers.toIntExact(value)";
     case "long", "java.lang.Long" -> "Numbers.toLongExact(value)";
     case "short", "java.lang.Short" -> "Numbers.toShortExact(Numbers.toLongExact(value))";
@@ -27,8 +27,8 @@ ${switch (source) {
     case "java.math.BigDecimal" -> "value";
     case "java.math.BigInteger" -> "Numbers.toBigIntegerExact(value)";
     case "byte", "java.lang.Byte" -> "Numbers.toByteExact(Numbers.toLongExact(value))";
-    case "double", "java.lang.Double" -> "value.doubleValue()";
-    case "float", "java.lang.Float" -> "value.floatValue()";
+    case "double", "java.lang.Double" -> "Numbers.toFiniteDouble(value)";
+    case "float", "java.lang.Float" -> "Numbers.toFiniteFloat(value)";
     case "int", "java.lang.Integer" -> "Numbers.toIntExact(value)";
     case "long", "java.lang.Long" -> "Numbers.toLongExact(value)";
     case "short", "java.lang.Short" -> "Numbers.toShortExact(Numbers.toLongExact(value))";

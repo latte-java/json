@@ -146,4 +146,45 @@ public class ConversionsTest {
         {Instant.MIN.getEpochSecond(), Instant.MIN.getEpochSecond() - 1}
     };
   }
+
+  @DataProvider
+  public Object[][] displayValues() {
+    return new Object[][]{
+        {"plain", "plain"},
+        {"", ""},
+        {"é日本", "é日本"},
+        {"a\nb\rc\td", "a\\u000ab\\u000dc\\u0009d"},
+        {"a\u0000b\u007fc", "a\\u0000b\\u007fc"},
+        {"x".repeat(100), "x".repeat(100)},
+        {"x".repeat(101), "x".repeat(100) + "..."},
+        {"\n".repeat(200), "\\u000a".repeat(100) + "..."}
+    };
+  }
+
+  @Test(dataProvider = "displayValues")
+  public void displayBoundsAndEscapesAValueForAMessage(String value, String expected) {
+    // Use case: A value quoted in an error message is cut off past a fixed length and has its control characters
+    // escaped, and an ordinary short value is unchanged.
+    assertEquals(Conversions.display(value), expected);
+  }
+
+  @Test
+  public void conversionFailureQuotesABoundedValue() {
+    // Use case: A very long invalid value is quoted in the error only up to the display limit, and no cause carries
+    // the rest of it.
+    var e = expectThrows(JSONProcessingException.class, () -> Conversions.toUUID("A".repeat(1 << 20)));
+    assertEquals(e.getMessage(), "Value [" + "A".repeat(100) + "...] is not a valid UUID");
+    assertNull(e.getCause());
+
+    e = expectThrows(JSONProcessingException.class, () -> Conversions.toEnum(Color.class, "A".repeat(1 << 20)));
+    assertEquals(e.getMessage(), "Value [" + "A".repeat(100) + "...] is not a constant of enum [Color]");
+    assertNull(e.getCause());
+  }
+
+  @Test
+  public void formattedParsesWithTheGivenFormatter() {
+    // Use case: A string in the formatter's pattern converts to the queried type.
+    var formatter = DateTimeFormatter.ofPattern("MM/dd/yyyy");
+    assertEquals(Conversions.toFormatted(formatter, "03/14/2026", LocalDate::from, "LocalDate"), LocalDate.of(2026, 3, 14));
+  }
 }
