@@ -69,6 +69,8 @@
       case ${i} -> this.${comps.get(i).name()} = Conversions.toFormatted(${comps.get(i).formatterField()}, value, ${comps.get(i).formatType()}::from, "${comps.get(i).formatType()}");
 @elseif(comps.get(i).deserialize() && (comps.get(i).type().isStringForm() || comps.get(i).type().isStringConvertible()) && !comps.get(i).isEpochInstant())
       case ${i} -> this.${comps.get(i).name()} = @template.fromString(type = comps.get(i).type(), expr = "value");
+@elseif(comps.get(i).deserialize() && comps.get(i).type().isObject())
+      case ${i} -> this.${comps.get(i).name()} = value;
 @endif
 @endfor
       @template.defaultArmInt(view = view, shape = "string")
@@ -81,6 +83,8 @@
       case ${i} -> this.${comps.get(i).name()} = ${comps.get(i).epochFactory()}(value);
 @elseif(comps.get(i).deserialize() && comps.get(i).type().isNumeric())
       case ${i} -> this.${comps.get(i).name()} = @template.narrow(type = comps.get(i).type(), source = "integer");
+@elseif(comps.get(i).deserialize() && comps.get(i).type().isObject())
+      case ${i} -> this.${comps.get(i).name()} = value;
 @endif
 @endfor
       @template.defaultArmInt(view = view, shape = "number")
@@ -91,6 +95,8 @@
 @for(int i = 0; i < comps.size(); i++)
 @if(comps.get(i).deserialize() && comps.get(i).type().isNumeric())
       case ${i} -> this.${comps.get(i).name()} = @template.narrow(type = comps.get(i).type(), source = "bigInteger");
+@elseif(comps.get(i).deserialize() && comps.get(i).type().isObject())
+      case ${i} -> this.${comps.get(i).name()} = value;
 @endif
 @endfor
       @template.defaultArmInt(view = view, shape = "number")
@@ -101,6 +107,8 @@
 @for(int i = 0; i < comps.size(); i++)
 @if(comps.get(i).deserialize() && comps.get(i).type().isNumeric())
       case ${i} -> this.${comps.get(i).name()} = @template.narrow(type = comps.get(i).type(), source = "decimal");
+@elseif(comps.get(i).deserialize() && comps.get(i).type().isObject())
+      case ${i} -> this.${comps.get(i).name()} = value;
 @endif
 @endfor
       @template.defaultArmInt(view = view, shape = "number")
@@ -109,7 +117,7 @@
   @Override public void bool(int field, boolean value) {
     switch (field) {
 @for(int i = 0; i < comps.size(); i++)
-@if(comps.get(i).deserialize() && comps.get(i).type().isBool())
+@if(comps.get(i).deserialize() && (comps.get(i).type().isBool() || comps.get(i).type().isObject()))
       case ${i} -> this.${comps.get(i).name()} = value;
 @endif
 @endfor
@@ -131,7 +139,7 @@
   @Override public JSONObjectHandler beginObject(int field) {
     switch (field) {
 @for(int i = 0; i < comps.size(); i++)
-@if(comps.get(i).deserialize() && comps.get(i).type().isDynamicMap())
+@if(comps.get(i).deserialize() && (comps.get(i).type().isDynamicMap() || comps.get(i).type().isObject()))
       case ${i} -> { return new AnyObjectObserver(); }
 @elseif(comps.get(i).deserialize() && comps.get(i).type().isMap())
       case ${i} -> { return new JSONPlanMapObserver<>(${comps.get(i).name()}$plan); }
@@ -146,7 +154,7 @@
   @Override public void object(int field, Object value) {
     switch (field) {
 @for(int i = 0; i < comps.size(); i++)
-@if(comps.get(i).deserialize() && (comps.get(i).type().isMap() || comps.get(i).type().hasCompanion()))
+@if(comps.get(i).deserialize() && (comps.get(i).type().isMap() || comps.get(i).type().hasCompanion() || comps.get(i).type().isObject()))
       case ${i} -> this.${comps.get(i).name()} = (@template.declType(type = comps.get(i).type())) value;
 @endif
 @endfor
@@ -158,6 +166,8 @@
 @for(int i = 0; i < comps.size(); i++)
 @if(comps.get(i).deserialize() && (comps.get(i).type().isList() || comps.get(i).type().isSet()))
       case ${i} -> { return JSONPlanArrayObserver.of(${comps.get(i).name()}$plan); }
+@elseif(comps.get(i).deserialize() && comps.get(i).type().isObject())
+      case ${i} -> { return new AnyArrayObserver(); }
 @endif
 @endfor
     }
@@ -167,7 +177,7 @@
   @Override public void array(int field, Object value) {
     switch (field) {
 @for(int i = 0; i < comps.size(); i++)
-@if(comps.get(i).deserialize() && (comps.get(i).type().isList() || comps.get(i).type().isSet()))
+@if(comps.get(i).deserialize() && (comps.get(i).type().isList() || comps.get(i).type().isSet() || comps.get(i).type().isObject()))
       case ${i} -> this.${comps.get(i).name()} = (@template.declType(type = comps.get(i).type())) value;
 @endif
 @endfor

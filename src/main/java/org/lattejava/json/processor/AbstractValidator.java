@@ -291,11 +291,16 @@ public abstract class AbstractValidator {
       }
       return validateCollectionTree(at, name, mt);
     }
+    // Object: any JSON value, read and written the way a dynamic map's values are. Like Map<String, Object>, it is
+    // only legal as the member's direct type, so it is not in isSupportedComponentType.
+    if (mt.isObject()) {
+      return true;
+    }
     if (!isSupportedComponentType(mt)) {
       error(at, mt.isRecord() && !mt.isNested() ? notJSON(at, mt)
           : "@JSON member [" + name + "] has unsupported type [" + mt.name() + "] (supported: primitives, "
-            + "boxed primitives, String, BigInteger, BigDecimal, enums, UUID, java.time types, and @JSON records "
-            + "and classes)");
+            + "boxed primitives, String, BigInteger, BigDecimal, enums, UUID, java.time types, Object, and @JSON "
+            + "records and classes)");
       return false;
     }
     return true;
