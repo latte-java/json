@@ -22,6 +22,7 @@ import org.lattejava.json.NamingStrategy;
  * @author Brian Pontarelli
  */
 public final class Component {
+  private final boolean asNumber;
   private final boolean catchAll;
   private final String format;
   private final boolean hasReader;
@@ -55,6 +56,7 @@ public final class Component {
     this.type = new TypeView(processingEnv, element.asType());
     this.wireKey = wireKey(element, naming);
     this.read = read;
+    this.asNumber = field != null && field.asNumber();
     this.ignore = field != null && field.ignore();
     this.readOnly = field != null && field.readOnly();
     this.writeOnly = field != null && field.writeOnly();
@@ -90,6 +92,7 @@ public final class Component {
     this.writeSetter = writeSetter;
     this.hasReader = !read.isEmpty();
     this.hasWriter = !write.isEmpty();
+    this.asNumber = field != null && field.asNumber();
     this.ignore = field != null && field.ignore();
     this.readOnly = field != null && field.readOnly();
     this.writeOnly = field != null && field.writeOnly();
@@ -105,6 +108,15 @@ public final class Component {
     JSONField field = element.getAnnotation(JSONField.class);
     String override = field == null ? "" : field.name();
     return override.isEmpty() ? NamingStrategies.apply(naming, element.getSimpleName().toString()) : override;
+  }
+
+  /**
+   * Whether the member opted into {@code @JSONField(asNumber)}: its type, or a collection member's element type, is
+   * carried as a JSON integer. Templates branch on this rather than on a structural type test, because a type can
+   * also have the string-convertible shape and must then still never be read from a JSON string.
+   */
+  public boolean asNumber() {
+    return asNumber;
   }
 
   /** Whether this member is deserialized (appears in the observer): not ignored, not read-only, and writable. */
@@ -158,6 +170,11 @@ public final class Component {
   }
 
   /** Whether this member is the {@code @JSONRaw} receiver: no wire key, never serialized, set from the object span. */
+  /** Whether this member itself, not a collection of it, is carried as a JSON integer through {@link #asNumber()}. */
+  public boolean isNumberConvertible() {
+    return asNumber && !type.isCollection();
+  }
+
   public boolean isRaw() {
     return raw;
   }

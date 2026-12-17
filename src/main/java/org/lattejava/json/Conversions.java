@@ -54,6 +54,26 @@ public final class Conversions {
   }
 
   /**
+   * Builds a {@code @JSONField(asNumber)} member from its JSON integer, the numeric counterpart of
+   * {@link #fromString}. {@code factory} calls the target type's {@code of} factory or constructor, narrowing to
+   * {@code int} with {@link Math#toIntExact} when that is what it takes, so a value out of {@code int} range fails here
+   * as an invalid value. Failures and a {@code null} return are wrapped in {@link JSONProcessingException} for the
+   * same reasons {@link #fromString} gives.
+   */
+  public static <T> T fromNumber(LongFunction<T> factory, String type, long value) {
+    T converted;
+    try {
+      converted = factory.apply(value);
+    } catch (RuntimeException e) {
+      throw new JSONProcessingException("Value [" + value + "] is not a valid [" + type + "]", e);
+    }
+    if (converted == null) {
+      throw new JSONProcessingException("Value [" + value + "] is not a valid [" + type + "]");
+    }
+    return converted;
+  }
+
+  /**
    * Builds a {@code @JSONField(asString)} member from its JSON string form. {@code factory} is the target type's
    * {@code Type::new} or {@code Type::of} method reference; {@code type} names it for the message. Failures are
    * wrapped in {@link JSONProcessingException} so they surface like a malformed {@code UUID} does.

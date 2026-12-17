@@ -71,7 +71,7 @@ Parse failures throw `JSONProcessingException`. Catch the copy generated into yo
 | Collections | `List`, `Set`, and `Map`, nested to any depth; `Map` keys must be `String`, `UUID`, an enum, or a `java.time` type |
 | Dynamic     | `Map<String, Object>` (see [Dynamic JSON values](#dynamic-json-values))                                 |
 
-Any other type is a compile error unless the member opts into `@JSONField(asString = true)`.
+Any other type is a compile error unless the member opts into `@JSONField(asString = true)` or `@JSONField(asNumber = true)`.
 
 ### Polymorphism
 
@@ -101,7 +101,7 @@ Pet pet = PetJSON.fromJSON("""
 | Annotation         | Applies to                  | Purpose                                                                                                                             |
 |--------------------|-----------------------------|-------------------------------------------------------------------------------------------------------------------------------------|
 | `@JSON`            | type                        | Marks a type for code generation. Options: `naming` (default `IDENTITY`), `omitNulls` (default `true`), `strict` (default `false`). |
-| `@JSONField`       | member                      | Per-member config: `name`, `ignore`, `format`, `instant`, `readOnly`, `writeOnly`, `asString`.                                      |
+| `@JSONField`       | member                      | Per-member config: `name`, `ignore`, `format`, `instant`, `readOnly`, `writeOnly`, `asString`, `asNumber`.                          |
 | `@JSONCatchAll`    | `Map<String, Object>` member | Bucket that collects unknown JSON keys.                                                                                             |
 | `@JSONRaw`         | `String` member             | Receives the verbatim JSON text of the object being deserialized. Deserialize-only; it owns no JSON key.                            |
 | `@JSONConstructor` | constructor                 | The constructor to use when deserializing a non-record class.                                                                       |
@@ -172,6 +172,7 @@ Deserialization rejects any top-level value that is not a JSON object. Top-level
 | `format`    | `LocalDate`, `LocalDateTime`, `OffsetDateTime`, `ZonedDateTime`, `Instant` | A `DateTimeFormatter` pattern in place of ISO-8601, checked at compile time. `Instant` patterns use UTC. |
 | `instant`   | `Instant`                                                              | `ISO` (default), `EPOCH_SECONDS`, or `EPOCH_MILLIS`. Can't be combined with `format`.                     |
 | `asString`  | any unsupported type                                                   | Carry the member as a JSON string, read through its `public T(String)` constructor or `public static T of(String)` factory and written through `toString()`. Opt-in only, never inferred. |
+| `asNumber`  | any unsupported type, or the elements of a `List`, `Set`, or `Map` of one | Carry the member as a bare JSON integer, read through its `public static T of(long)` or `of(int)` factory (preferred) or a `public T(long)` or `T(int)` constructor, and written through `longValue()` or `intValue()`. A JSON string, fraction, or out-of-range value fails the parse. Opt-in only, never inferred. |
 
 ### Parse-time defense
 

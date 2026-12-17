@@ -38,7 +38,7 @@ public final class TypeView {
    * declaration built recursively (e.g. {@code Map<String, List<demo.Product>>}); for a type with a
    * generated companion (a nested {@code @JSON} record/class or a polymorphic {@code @JSON} interface),
    * the fully-qualified name, so no import is needed and same-simple-name collisions cannot occur; else
-   * the simple name. A string-convertible type is fully qualified for the same reason — it is an arbitrary
+   * the simple name. A string- or number-convertible type is fully qualified for the same reason — it is an arbitrary
    * user type the companion has no import for.
    */
   public String decl() {
@@ -48,7 +48,7 @@ public final class TypeView {
     if (isCollection()) {
       return kind() + "<" + element().decl() + ">";
     }
-    return hasCompanion() || isStringConvertible() ? name() : simpleName();
+    return hasCompanion() || isStringConvertible() || isNumberConvertible() ? name() : simpleName();
   }
 
   public TypeView element() {
@@ -97,18 +97,7 @@ public final class TypeView {
    * dependency just as it does for one being compiled.
    */
   public boolean hasStringConstructor() {
-    if (type.getKind() != TypeKind.DECLARED) {
-      return false;
-    }
-    Element element = ((javax.lang.model.type.DeclaredType) type).asElement();
-    // An abstract class can declare a public String constructor, but nothing can call it.
-    if (element.getModifiers().contains(javax.lang.model.element.Modifier.ABSTRACT)) {
-      return false;
-    }
-    return javax.lang.model.util.ElementFilter.constructorsIn(element.getEnclosedElements()).stream()
-        .anyMatch(c -> c.getModifiers().contains(javax.lang.model.element.Modifier.PUBLIC)
-            && c.getParameters().size() == 1
-            && c.getParameters().getFirst().asType().toString().equals("java.lang.String"));
+    return hasConstructor("java.lang.String");
   }
 
   /**
@@ -123,17 +112,7 @@ public final class TypeView {
    * auto-detection: like the constructor half, it is only ever reached for a member that explicitly opted in.
    */
   public boolean hasStringFactory() {
-    if (type.getKind() != TypeKind.DECLARED) {
-      return false;
-    }
-    Element element = ((javax.lang.model.type.DeclaredType) type).asElement();
-    return javax.lang.model.util.ElementFilter.methodsIn(element.getEnclosedElements()).stream()
-        .anyMatch(m -> m.getSimpleName().contentEquals("of")
-            && m.getModifiers().contains(javax.lang.model.element.Modifier.PUBLIC)
-            && m.getModifiers().contains(javax.lang.model.element.Modifier.STATIC)
-            && m.getParameters().size() == 1
-            && m.getParameters().getFirst().asType().toString().equals("java.lang.String")
-            && m.getReturnType().toString().equals(name()));
+    return hasFactory("java.lang.String");
   }
 
   public boolean isBool() {
@@ -178,6 +157,19 @@ public final class TypeView {
     Element element = ((javax.lang.model.type.DeclaredType) type).asElement();
     return (element.getKind() == ElementKind.RECORD || element.getKind() == ElementKind.CLASS)
         && element.getAnnotation(JSON.class) != null;
+  }
+
+  /**
+   * Whether this type is an arbitrary user type carried on the wire as a JSON integer — the
+   * {@code @JSONField(asNumber)} shape: a numeric factory or constructor, or a numeric accessor. Like
+   * {@link #isStringConvertible()} it is purely structural and only decides how the type is named in generated source;
+   * the templates read the opt-in from {@code Component.asNumber()}, and {@code AbstractValidator} enforces it.
+   */
+  public boolean isNumberConvertible() {
+    if (isPrimitive() || isCollection() || isObject() || isNumeric() || isBool() || isStringForm() || hasCompanion()) {
+      return false;
+    }
+    return numberFactoryParameter() != null || numberConstructorParameter() != null || numberAccessor() != null;
   }
 
   public boolean isNumeric() {
@@ -241,8 +233,10 @@ public final class TypeView {
    * This test is purely structural — it does not see the {@code @JSONField(asString)} opt-in, which lives on the
    * member rather than the type. That is safe for the templates because validation runs first and rejects any member
    * whose type is unsupported without the opt-in, so by codegen time a string-convertible member type is
-   * necessarily one that opted in. It is <em>not</em> safe as a validation input: {@code AbstractValidator} must
-   * check the annotation, or this would become the auto-detection the opt-in exists to avoid.
+   * necessarily one that opted in — or one that opted into {@code asNumber} instead, which is why the observer's
+   * string arm also checks {@code Component.asNumber()}. It is <em>not</em> safe as a validation input:
+   * {@code AbstractValidator} must check the annotation, or this would become the auto-detection the opt-in exists to
+   * avoid.
    * <p>
    * Only <em>one</em> half is required here, deliberately. The per-direction requirement is enforced by
    * {@code AbstractValidator.validateStringConvertible}, and every template arm is already gated on
@@ -295,6 +289,48 @@ public final class TypeView {
   }
 
   /**
+   * The write half of the number-convertible contract: {@code "longValue"} or {@code "intValue"}, whichever public,
+   * non-static, no-arg method returning that primitive this type has or inherits ({@code longValue} if both), else
+   * {@code null}. These are the names {@link Number} uses, so a {@code Number} subclass satisfies it as declared.
+   */
+  public String numberAccessor() {
+    if (type.getKind() != TypeKind.DECLARED) {
+      return null;
+    }
+    TypeElement element = (TypeElement) ((javax.lang.model.type.DeclaredType) type).asElement();
+    var methods = javax.lang.model.util.ElementFilter.methodsIn(processingEnv.getElementUtils().getAllMembers(element));
+    for (String[] candidate : new String[][]{{"longValue", "long"}, {"intValue", "int"}}) {
+      boolean declared = methods.stream()
+          .anyMatch(m -> m.getSimpleName().contentEquals(candidate[0])
+              && m.getModifiers().contains(javax.lang.model.element.Modifier.PUBLIC)
+              && !m.getModifiers().contains(javax.lang.model.element.Modifier.STATIC)
+              && m.getParameters().isEmpty()
+              && m.getReturnType().toString().equals(candidate[1]));
+      if (declared) {
+        return candidate[0];
+      }
+    }
+    return null;
+  }
+
+  /**
+   * The parameter type of this type's public single-{@code long} or single-{@code int} constructor ({@code "long"} if
+   * both), else {@code null}. The fallback read half of the number-convertible contract.
+   */
+  public String numberConstructorParameter() {
+    return hasConstructor("long") ? "long" : hasConstructor("int") ? "int" : null;
+  }
+
+  /**
+   * The parameter type of this type's {@code public static T of(long)} or {@code of(int)} ({@code "long"} if both),
+   * else {@code null}. The preferred read half of the number-convertible contract: a factory can return a shared
+   * constant, which an interning type relies on.
+   */
+  public String numberFactoryParameter() {
+    return hasFactory("long") ? "long" : hasFactory("int") ? "int" : null;
+  }
+
+  /**
    * The last dot-segment of {@link #name()} — the {@code import module java.base}-visible simple name for every
    * supported scalar/enum type ({@code java.math.BigDecimal} to {@code BigDecimal}, {@code int} to {@code int}).
    */
@@ -314,5 +350,36 @@ public final class TypeView {
     }
     var args = ((javax.lang.model.type.DeclaredType) type).getTypeArguments();
     return i < args.size() ? new TypeView(processingEnv, args.get(i)) : null;
+  }
+
+  /** Whether this type declares a public constructor taking exactly one {@code parameterType}. */
+  private boolean hasConstructor(String parameterType) {
+    if (type.getKind() != TypeKind.DECLARED) {
+      return false;
+    }
+    Element element = ((javax.lang.model.type.DeclaredType) type).asElement();
+    // An abstract class can declare a public constructor, but nothing can call it.
+    if (element.getModifiers().contains(javax.lang.model.element.Modifier.ABSTRACT)) {
+      return false;
+    }
+    return javax.lang.model.util.ElementFilter.constructorsIn(element.getEnclosedElements()).stream()
+        .anyMatch(c -> c.getModifiers().contains(javax.lang.model.element.Modifier.PUBLIC)
+            && c.getParameters().size() == 1
+            && c.getParameters().getFirst().asType().toString().equals(parameterType));
+  }
+
+  /** Whether this type declares {@code public static T of(parameterType)} returning itself. */
+  private boolean hasFactory(String parameterType) {
+    if (type.getKind() != TypeKind.DECLARED) {
+      return false;
+    }
+    Element element = ((javax.lang.model.type.DeclaredType) type).asElement();
+    return javax.lang.model.util.ElementFilter.methodsIn(element.getEnclosedElements()).stream()
+        .anyMatch(m -> m.getSimpleName().contentEquals("of")
+            && m.getModifiers().contains(javax.lang.model.element.Modifier.PUBLIC)
+            && m.getModifiers().contains(javax.lang.model.element.Modifier.STATIC)
+            && m.getParameters().size() == 1
+            && m.getParameters().getFirst().asType().toString().equals(parameterType)
+            && m.getReturnType().toString().equals(name()));
   }
 }

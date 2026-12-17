@@ -41,7 +41,7 @@ This module is a **compile-time annotation processor**, not a runtime JSON libra
 
 The module `exports org.lattejava.json`, which contains:
 
-- **Annotations** — `@JSON` (type-level; elements `naming`, `omitNulls` default `true`, `strict` default `false`), `@JSONField` (per-member: `name`, `ignore`, `format`, `instant`, `readOnly`, `writeOnly`, `asString`), `@JSONCatchAll` (one `Map<String, Object>` bucket for unknown keys), `@JSONRaw` (one `String` member receiving the verbatim JSON text of the object being deserialized; deserialize-only, owns no wire key), `@JSONConstructor` (deserialization constructor for non-record classes), `@JSONBuilder` (static builder factory for immutable classes; see "Builder targets"), `@JSONTypeInfo` (`property` discriminator on a sealed interface) + `@JSONSubtype` (a subtype's discriminator value).
+- **Annotations** — `@JSON` (type-level; elements `naming`, `omitNulls` default `true`, `strict` default `false`), `@JSONField` (per-member: `name`, `ignore`, `format`, `instant`, `readOnly`, `writeOnly`, `asString`, `asNumber`), `@JSONCatchAll` (one `Map<String, Object>` bucket for unknown keys), `@JSONRaw` (one `String` member receiving the verbatim JSON text of the object being deserialized; deserialize-only, owns no wire key), `@JSONConstructor` (deserialization constructor for non-record classes), `@JSONBuilder` (static builder factory for immutable classes; see "Builder targets"), `@JSONTypeInfo` (`property` discriminator on a sealed interface) + `@JSONSubtype` (a subtype's discriminator value).
 - **Enums** — `NamingStrategy` (`IDENTITY`, `CAMEL_CASE`, `SNAKE_CASE`, `KEBAB_CASE`, `PASCAL_CASE`; applied at compile time) and `InstantFormat` (`ISO`, `EPOCH_SECONDS`, `EPOCH_MILLIS`).
 - **`JSONProcessor`** — the processor itself. It owns only round-level guards and a dispatch table; member discovery, validation, helper emission, and companion generation live in `org.lattejava.json.processor.*`.
 - **`JSONProcessingException`** — the runtime exception used by generated code and by the parser/writer.
@@ -145,6 +145,15 @@ The read half may instead be a **`public static T of(String)`** factory, for a t
 Note that an **interface must re-declare `toString()`** to satisfy the write half — the inherited `Object.toString()` is correctly rejected, and `@Override String toString();` in the interface both passes the check and documents that implementations owe a wire-form rendering.
 
 Known limitation: a **record's** compiler-generated `toString()` (`Foo[a=1, b=2]`) is indistinguishable from a hand-written one through the `Elements` API, so `hasDeclaredToString()` cannot reject it. The check does catch the inherited `Object.toString()`.
+
+### Number-convertible members (`@JSONField(asNumber = true)`)
+
+The numeric counterpart of `asString`, for a value type carried as a bare JSON integer: a final class of interned constants plus a factory for values it doesn't list, like a COSE algorithm identifier (`"alg": -7`). Opt-in and never inferred, validated per direction by `AbstractValidator.validateNumberConvertible`, the same way as `asString`.
+
+- **Read half**: `public static T of(long)` or `of(int)`, else a public `T(long)` or `T(int)` constructor. The factory is preferred because an interning type returns its shared constants from it; `long` is preferred over `int`. An `int` reader narrows with `Math.toIntExact` inside `Conversions.fromNumber`, so an out-of-range value fails as `Value [x] is not a valid [T]`, like a factory exception or a `null` return.
+- **Write half**: a public no-arg `longValue()` or `intValue()`, the names `java.lang.Number` uses, so a `Number` subclass qualifies as declared. Inherited methods count (`TypeView.numberAccessor` reads `getAllMembers`), so an interface can declare it.
+- **Collections**: unlike `asString`, `asNumber` on a `List`, `Set`, or `Map` member converts the leaf elements (map values; keys stay string-form). The flag travels to the leaf through `plan.jte` → `planNode` → `planLeaf`, because those templates otherwise see only a type.
+- **Templates branch on `Component.asNumber()`, not a structural test.** A type with `of(String)` and `toString()` is also structurally string-convertible, so the observer's string arm checks `!asNumber()`; without it such a member would accept `"ES256"`. `TypeView.isNumberConvertible()` exists only so `decl()` fully qualifies the type.
 
 ### Type mapping (dynamic / "Any" values)
 

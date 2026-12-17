@@ -57,9 +57,10 @@ public abstract class AbstractValidator {
   /**
    * Recursively validates a collection member's type tree: string-form keys at every Map level, no raw or
    * wildcard type arguments, and supported leaf types. {@code Map<String, Object>} (the dynamic-map shape)
-   * is only legal as a member's direct type, never nested.
+   * is only legal as a member's direct type, never nested. {@code asNumber} is non-null for a
+   * {@code @JSONField(asNumber)} member, whose leaves must meet the number-convertible contract instead.
    */
-  private boolean validateCollectionTree(Element at, CharSequence name, TypeView t) {
+  private boolean validateCollectionTree(Element at, CharSequence name, TypeView t, Direction asNumber) {
     if (t.isMap()) {
       TypeView k = t.key();
       if (k == null) {
@@ -73,7 +74,10 @@ public abstract class AbstractValidator {
       }
       TypeView v = t.value();
       if (v.isCollection()) {
-        return validateCollectionTree(at, name, v);
+        return validateCollectionTree(at, name, v, asNumber);
+      }
+      if (asNumber != null) {
+        return validateNumberConvertible(at, name, v, asNumber);
       }
       if (v.isObject()) {
         error(at, "@JSON member [" + name + "] has an unsupported Map value type [java.lang.Object] "
@@ -93,7 +97,10 @@ public abstract class AbstractValidator {
       return false;
     }
     if (e.isCollection()) {
-      return validateCollectionTree(at, name, e);
+      return validateCollectionTree(at, name, e, asNumber);
+    }
+    if (asNumber != null) {
+      return validateNumberConvertible(at, name, e, asNumber);
     }
     if (!isSupportedComponentType(e)) {
       error(at, e.isRecord() && !e.isNested() ? notJSON(at, e)
@@ -169,7 +176,8 @@ public abstract class AbstractValidator {
       // rejects that pairing above.
       Direction direction = new Direction(policy == null || !policy.writeOnly(),
           policy == null || !policy.readOnly());
-      if (!validateType(c, c.getSimpleName(), mt, policy != null && policy.asString(), direction)) {
+      if (!validateType(c, c.getSimpleName(), mt, policy != null && policy.asString(),
+          policy != null && policy.asNumber(), direction)) {
         ok = false;
       }
     }
@@ -192,9 +200,13 @@ public abstract class AbstractValidator {
       error(at, "@JSONField member [" + name + "] is both readOnly and writeOnly (equivalent to ignore)");
       return false;
     }
-    if (policy.ignore() && (!policy.name().isEmpty() || !policy.format().isEmpty()
-        || policy.readOnly() || policy.writeOnly() || policy.instant() != InstantFormat.ISO || policy.asString())) {
+    if (policy.ignore() && (!policy.name().isEmpty() || !policy.format().isEmpty() || policy.readOnly()
+        || policy.writeOnly() || policy.instant() != InstantFormat.ISO || policy.asString() || policy.asNumber())) {
       error(at, "@JSONField member [" + name + "] combines ignore with another attribute, which has no effect");
+      return false;
+    }
+    if (policy.asString() && policy.asNumber()) {
+      error(at, "@JSONField member [" + name + "] sets both asString and asNumber; a member has one wire form");
       return false;
     }
     if (policy.asString() && (!policy.format().isEmpty() || policy.instant() != InstantFormat.ISO)) {
@@ -239,6 +251,33 @@ public abstract class AbstractValidator {
   }
 
   /**
+   * Validates the {@code @JSONField(asNumber)} contract on {@code mt} — the member's type, or a leaf of a collection
+   * member's type tree: an unsupported type declaring the half each direction uses, a numeric factory or constructor
+   * to read and a numeric accessor to write. Per-direction for the same reason as
+   * {@link #validateStringConvertible}, and like it the only place the opt-in is enforced.
+   */
+  protected boolean validateNumberConvertible(Element at, CharSequence name, TypeView mt, Direction direction) {
+    if (isSupportedComponentType(mt)) {
+      error(at, "@JSONField(asNumber) on member [" + name + "] has no effect on type [" + mt.name()
+          + "], which is already supported");
+      return false;
+    }
+    boolean ok = true;
+    if (direction.deserialized() && mt.numberFactoryParameter() == null && mt.numberConstructorParameter() == null) {
+      error(at, "@JSONField(asNumber) on member [" + name + "] requires type [" + mt.name()
+          + "] to declare either a public static [of(long)] or [of(int)] returning that type, or a public constructor"
+          + " taking a single long or int");
+      ok = false;
+    }
+    if (direction.serialized() && mt.numberAccessor() == null) {
+      error(at, "@JSONField(asNumber) on member [" + name + "] requires type [" + mt.name()
+          + "] to declare a public [longValue()] or [intValue()] returning the number it is written as");
+      ok = false;
+    }
+    return ok;
+  }
+
+  /**
    * Validates the {@code @JSONField(asString)} contract on {@code mt}: an unsupported, non-collection type declaring
    * the half of the conversion each direction actually uses. The requirement is per-direction because the generated
    * code is — a member that is never deserialized emits no constructor call, and one that is never serialized emits
@@ -278,10 +317,16 @@ public abstract class AbstractValidator {
    * Validates that a member's type is serializable (collection/map/element constraints + scalar support).
    * {@code asString} carries the member's {@code @JSONField(asString)} opt-in, which swaps the closed supported-type
    * list for the string-convertible contract; {@code direction} then decides which half of that contract applies.
+   * {@code asNumber} does the same for the number-convertible contract, applied to a collection's leaf types.
    */
-  protected boolean validateType(Element at, CharSequence name, TypeView mt, boolean asString, Direction direction) {
+  protected boolean validateType(Element at, CharSequence name, TypeView mt, boolean asString, boolean asNumber,
+                                 Direction direction) {
     if (asString) {
       return validateStringConvertible(at, name, mt, direction);
+    }
+    if (asNumber) {
+      return mt.isCollection() ? validateCollectionTree(at, name, mt, direction)
+          : validateNumberConvertible(at, name, mt, direction);
     }
     if (mt.isCollection()) {
       // dynamic map: Map<String, Object> carries arbitrary JSON values, read/written via the Any* helpers.
@@ -289,7 +334,7 @@ public abstract class AbstractValidator {
       if (mt.isDynamicMap()) {
         return true;
       }
-      return validateCollectionTree(at, name, mt);
+      return validateCollectionTree(at, name, mt, null);
     }
     if (!isSupportedComponentType(mt)) {
       error(at, mt.isRecord() && !mt.isNested() ? notJSON(at, mt)

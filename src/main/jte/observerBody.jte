@@ -67,7 +67,7 @@
 @for(int i = 0; i < comps.size(); i++)
 @if(comps.get(i).deserialize() && comps.get(i).isFormatted())
       case ${i} -> this.${comps.get(i).name()} = Conversions.toFormatted(${comps.get(i).formatterField()}, value, ${comps.get(i).formatType()}::from, "${comps.get(i).formatType()}");
-@elseif(comps.get(i).deserialize() && (comps.get(i).type().isStringForm() || comps.get(i).type().isStringConvertible()) && !comps.get(i).isEpochInstant())
+@elseif(comps.get(i).deserialize() && (comps.get(i).type().isStringForm() || comps.get(i).type().isStringConvertible()) && !comps.get(i).isEpochInstant() && !comps.get(i).asNumber())
       case ${i} -> this.${comps.get(i).name()} = @template.fromString(type = comps.get(i).type(), expr = "value");
 @endif
 @endfor
@@ -81,6 +81,8 @@
       case ${i} -> this.${comps.get(i).name()} = ${comps.get(i).epochFactory()}(value);
 @elseif(comps.get(i).deserialize() && comps.get(i).type().isNumeric())
       case ${i} -> this.${comps.get(i).name()} = @template.narrow(type = comps.get(i).type(), source = "integer");
+@elseif(comps.get(i).deserialize() && comps.get(i).isNumberConvertible())
+      case ${i} -> this.${comps.get(i).name()} = @template.fromNumber(type = comps.get(i).type(), expr = "value");
 @endif
 @endfor
       @template.defaultArmInt(view = view, shape = "number")
@@ -91,6 +93,8 @@
 @for(int i = 0; i < comps.size(); i++)
 @if(comps.get(i).deserialize() && comps.get(i).type().isNumeric())
       case ${i} -> this.${comps.get(i).name()} = @template.narrow(type = comps.get(i).type(), source = "bigInteger");
+@elseif(comps.get(i).deserialize() && comps.get(i).isNumberConvertible())
+      case ${i} -> this.${comps.get(i).name()} = @template.fromNumber(type = comps.get(i).type(), expr = "Numbers.toLongExact(value)");
 @endif
 @endfor
       @template.defaultArmInt(view = view, shape = "number")
@@ -101,6 +105,8 @@
 @for(int i = 0; i < comps.size(); i++)
 @if(comps.get(i).deserialize() && comps.get(i).type().isNumeric())
       case ${i} -> this.${comps.get(i).name()} = @template.narrow(type = comps.get(i).type(), source = "decimal");
+@elseif(comps.get(i).deserialize() && comps.get(i).isNumberConvertible())
+      case ${i} -> this.${comps.get(i).name()} = @template.fromNumber(type = comps.get(i).type(), expr = "Numbers.toLongExact(value)");
 @endif
 @endfor
       @template.defaultArmInt(view = view, shape = "number")

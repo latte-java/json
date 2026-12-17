@@ -219,7 +219,7 @@ public final class ClassValidator extends AbstractValidator {
         continue;
       }
       if (!validateType(p.at(), p.name(), mt, policy != null && policy.asString(),
-          new Direction(serialized, deserialized))) {
+          policy != null && policy.asNumber(), new Direction(serialized, deserialized))) {
         ok = false;
       }
     }

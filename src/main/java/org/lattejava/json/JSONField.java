@@ -16,6 +16,17 @@ import module java.base;
 @Target({ElementType.FIELD, ElementType.METHOD, ElementType.PARAMETER, ElementType.RECORD_COMPONENT})
 public @interface JSONField {
   /**
+   * Whether to carry this member on the wire as a bare JSON integer, the numeric counterpart of {@link #asString()}.
+   * The member type is read through a {@code public static T of(long)} or {@code of(int)} factory, or failing that a
+   * public constructor taking a single {@code long} or {@code int}, and written through a public {@code longValue()}
+   * or {@code intValue()} — the names {@link Number} uses. A factory is preferred over a constructor so an interning
+   * type returns its shared constants, and {@code long} over {@code int}. On a {@code List}, {@code Set}, or
+   * {@code Map} member it converts the elements (map values). Opt-in, never inferred, and checked per direction like
+   * {@link #asString()}.
+   */
+  boolean asNumber() default false;
+
+  /**
    * Whether to carry this member on the wire as a JSON string, converting through the member type's public
    * single-{@code String} constructor (deserialize) and its {@code toString()} (serialize). Opt-in: the processor
    * never infers this, because a single-{@code String} constructor is frequently not a parse constructor. The member

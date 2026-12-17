@@ -104,6 +104,8 @@ public final class ${view.companionName()} implements JSONObserver<${view.simple
     if (value.${c.read()} == null) { w.nullValue("${c.wireKey()}"); } else { w.key("${c.wireKey()}"); JSONPlan.writeInto(w, ${c.name()}$plan, value.${c.read()}); }
 @elseif(c.type().isDynamicMap())
     if (value.${c.read()} == null) { w.nullValue("${c.wireKey()}"); } else { w.key("${c.wireKey()}"); ${c.name()}Write(w, value.${c.read()}); }
+@elseif(c.isNumberConvertible())
+    w.integer("${c.wireKey()}", @template.numberValue(type = c.type(), expr = "value." + c.read()));
 @elseif(c.type().hasCompanion())
     if (value.${c.read()} == null) { w.nullValue("${c.wireKey()}"); } else { w.key("${c.wireKey()}"); ${c.type().nestedCompanion()}.write(w, value.${c.read()}); }
 @else
