@@ -16,7 +16,7 @@ Add the dependency in `project.latte`:
 ```groovy
 dependencies {
   group(name: "compile-processors") {
-    dependency(id: "org.lattejava:json:0.5.0")
+    dependency(id: "org.lattejava:json:0.5.1")
   }
 }
 ```
@@ -147,6 +147,8 @@ A non-positive cap is rejected. `FooJSON.fromJSON(json)` uses `JSONParserConfig.
 `duplicateKeyPolicy` defaults to `KEEP_LAST`, matching what most JSON parsers do. Use `REJECT` where a document is security-relevant and two systems disagreeing about which occurrence wins would matter.
 
 A repeated `@JSONTypeInfo` discriminator key is rejected under every policy. The subtype is chosen from the first occurrence before the object is read, so no policy can be applied to it after the fact.
+
+Malformed JSON and a value its member can't read throw `JSONProcessingException`, including a string that a member's `format` pattern can't parse. A number too large for a `float` or `double` member is rejected rather than read as infinity, because infinity can't be written back as JSON. Input quoted in an error message is cut at 100 characters and has its control characters escaped, so a hostile document can't flood a log or forge a line in it.
 
 ### Exporting the config types
 
