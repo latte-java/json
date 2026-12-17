@@ -8,6 +8,7 @@ package ${view.companionPackage()};
 
 import module java.base;
 import ${view.qualifiedType()};
+import ${view.internalPackage()}.Conversions;
 import ${view.internalPackage()}.JSONObserver;
 import ${view.internalPackage()}.JSONParser;
 import ${view.internalPackage()}.JSONPolymorphicObserver;
@@ -31,7 +32,7 @@ public final class ${view.companionName()} implements JSONPolymorphicObserver<${
       case "${s.value()}" -> { return new ${s.companionFqn()}(); }
 @endfor
     }
-    throw new JSONProcessingException("Unknown discriminator value [" + value + "] for [${view.discriminatorKey()}]");
+    throw new JSONProcessingException("Unknown discriminator value [" + Conversions.display(value) + "] for [${view.discriminatorKey()}]");
   }
 
   public static ${view.simpleName()} fromJSON(String json) {

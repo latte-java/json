@@ -200,4 +200,54 @@ public class JSONParserPolymorphismTest {
     Map<String, Object> pet = (Map<String, Object>) result;
     assertEquals(pet.get("__type"), "Dog");
   }
+
+  /** The text that opens and closes one nesting level, for each container shape a member can take. */
+  @DataProvider
+  public Object[][] nestingShapes() {
+    return new Object[][]{
+        {"[", "]"},
+        {"{\"k\":", "}"},
+        {"[{\"k\":", "}]"}
+    };
+  }
+
+  @Test(dataProvider = "nestingShapes")
+  public void memberNestedPastTheCapAheadOfALaterErrorDoesNotOverflowTheStack(String open, String close) {
+    // Use case: A member nested far past the depth cap, followed by a malformed member, fails the parse with that
+    // member's error instead of overflowing the stack while building its path.
+    String json = "{\"deep\":" + open.repeat(50_000) + "1" + close.repeat(50_000) + ",\"petType\":\"\\q\"}";
+    var e = expectThrows(JSONProcessingException.class, () -> new JSONParser().parsePolymorphic(json, new PetPoly()));
+    assertTrue(e.getMessage().startsWith("Invalid escape [\\q] at path [$.deep"), e.getMessage());
+  }
+
+  @Test(dataProvider = "nestingShapes")
+  public void nestedPolymorphicMemberPastTheCapIsADepthFailure(String open, String close) {
+    // Use case: The depth cap counts the levels above a polymorphic object, so a member that reaches the cap at the
+    // top level is rejected one level down.
+    StringBuilder opens = new StringBuilder();
+    StringBuilder closes = new StringBuilder();
+    for (int level = 2; level <= 64; level++) {
+      boolean array = open.equals("[") || (open.startsWith("[") && level % 2 == 0);
+      opens.append(array ? "[" : "{\"k\":");
+      closes.insert(0, array ? "]" : "}");
+    }
+    String pet = "{\"deep\":" + opens + "1" + closes + ",\"petType\":\"Dog\"}";
+
+    // At the top level the member sits exactly at the cap.
+    new JSONParser().parsePolymorphic(pet, new PetPoly());
+
+    // Nested under a parent it is one level too deep.
+    var e = expectThrows(JSONProcessingException.class, () -> new JSONParser().parse("{\"pet\":" + pet + "}", new Parent()));
+    assertTrue(e.getMessage().startsWith("Maximum nesting depth [64] exceeded at path [$.pet.deep"), e.getMessage());
+  }
+
+  @Test
+  public void bracketsHiddenFromTheScanAheadDoNotOverflowTheErrorPath() {
+    // Use case: Malformed content that hides deep nesting from the discriminator scan, followed by a later error,
+    // fails the parse with that error instead of overflowing the stack while building its path.
+    String json = "{\"a\":[1\"" + ",[".repeat(100_000) + "\"],\"b\":tru}";
+    var e = expectThrows(JSONProcessingException.class, () -> new JSONParser().parsePolymorphic(json, new PetPoly()));
+    assertTrue(e.getMessage().startsWith("Invalid literal at path [$.a[1]"), e.getMessage());
+    assertTrue(e.getMessage().endsWith("position [200015]"), e.getMessage());
+  }
 }

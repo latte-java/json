@@ -146,4 +146,29 @@ public class PolicyCodegenTest {
       assertEquals(e.getCause().getMessage(), message);
     }
   }
+
+  /** Companion, key and a string that does not match the member's pattern, with the error it must produce. */
+  @DataProvider
+  public Object[][] invalidFormattedValues() {
+    return new Object[][]{
+        {"Times", "date", "nope", "Value [nope] is not a valid LocalDate"},
+        {"Times", "date", "13/45/2026", "Value [13/45/2026] is not a valid LocalDate"},
+        {"Times", "date", "", "Value [] is not a valid LocalDate"},
+        {"Times", "stamp", "2026-03-14", "Value [2026-03-14] is not a valid LocalDateTime"},
+        {"Stamped", "at", "2026-03-14", "Value [2026-03-14] is not a valid Instant"}
+    };
+  }
+
+  @Test(dataProvider = "invalidFormattedValues")
+  public void invalidFormattedValueIsAParseFailure(String type, String key, String value, String message) throws Exception {
+    // Use case: A string that does not match a member's custom pattern fails the parse with the library's exception.
+    try (var loader = (URLClassLoader) policies.loader()) {
+      Class<?> j = loader.loadClass("demo.internal." + type + "JSON");
+      var e = expectThrows(InvocationTargetException.class,
+          () -> j.getMethod("fromJSON", String.class).invoke(null, """
+              {"{{key}}":"{{value}}"}""".replace("{{key}}", key).replace("{{value}}", value)));
+      assertEquals(e.getCause().getClass().getSimpleName(), "JSONProcessingException", e.getCause().toString());
+      assertEquals(e.getCause().getMessage(), message);
+    }
+  }
 }

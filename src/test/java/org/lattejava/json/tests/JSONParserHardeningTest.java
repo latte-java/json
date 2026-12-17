@@ -499,4 +499,39 @@ public class JSONParserHardeningTest {
         }""", new AnyObjectObserver());
     assertEquals(result.get("xs"), List.of(1L, 2L, 3L));
   }
+
+  @Test
+  public void largeStringsDoNotStayOnTheThreadAfterTheParse() throws Exception {
+    // Use case: The buffers used to decode a very large string are released after the parse, so one oversized
+    // document does not hold memory for the life of the thread.
+    int size = 16 << 20;
+    long[] retained = new long[1];
+    Thread worker = new Thread(() -> {
+      long before = usedHeap();
+
+      // One escaped string and one non-ASCII string, which decode through different buffers.
+      for (String lead : new String[]{"\\n", "é"}) {
+        byte[] doc = new byte[size];
+        Arrays.fill(doc, (byte) 'a');
+        byte[] head = ("{\"a\":\"" + lead).getBytes(StandardCharsets.UTF_8);
+        System.arraycopy(head, 0, doc, 0, head.length);
+        doc[size - 2] = '"';
+        doc[size - 1] = '}';
+        new JSONParser().parse(doc, new AnyObjectObserver());
+      }
+
+      retained[0] = usedHeap() - before;
+    });
+    worker.start();
+    worker.join();
+
+    assertTrue(retained[0] < size / 4, "Retained [" + retained[0] + "] bytes");
+  }
+
+  private static long usedHeap() {
+    for (int i = 0; i < 3; i++) {
+      System.gc();
+    }
+    return Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory();
+  }
 }

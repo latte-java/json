@@ -162,4 +162,49 @@ public class SimpleRecordCodegenTest {
       assertEquals(e.getCause().getMessage(), "Value [99999999999999999999] out of range for [int]");
     }
   }
+
+  /** A floating-point key and a number whose magnitude is past what the key's type can hold. */
+  @DataProvider
+  public Object[][] nonFiniteNumbers() {
+    String wideInteger = "9".repeat(400);
+    return new Object[][]{
+        {"d", "1e400", "Value [1E+400] out of range for [double]"},
+        {"d", "-1e400", "Value [-1E+400] out of range for [double]"},
+        {"d", wideInteger, "Value [" + wideInteger + "] out of range for [double]"},
+        {"f", "1e39", "Value [1E+39] out of range for [float]"},
+        {"f", "-3.5e38", "Value [-3.5E+38] out of range for [float]"},
+        {"f", "1" + "0".repeat(39), "Value [1" + "0".repeat(39) + "] out of range for [float]"}
+    };
+  }
+
+  @Test(dataProvider = "nonFiniteNumbers")
+  public void numberPastTheFloatingPointRangeIsRejected(String key, String value, String message) throws Exception {
+    // Use case: A number too large for a float or double component is rejected rather than bound as infinity.
+    try (var loader = (URLClassLoader) simple.loader()) {
+      Class<?> pJson = loader.loadClass("demo.internal.PrimitivesJSON");
+      var e = expectThrows(InvocationTargetException.class,
+          () -> pJson.getMethod("fromJSON", String.class).invoke(null, """
+              {"{{key}}":{{value}}}""".replace("{{key}}", key).replace("{{value}}", value)));
+      assertEquals(e.getCause().getClass().getSimpleName(), "JSONProcessingException", e.getCause().toString());
+      assertEquals(e.getCause().getMessage(), message);
+    }
+  }
+
+  @Test
+  public void largestFiniteFloatingPointValuesAreAccepted() throws Exception {
+    // Use case: The largest value each floating-point type can hold still binds, as a decimal and as a plain integer.
+    try (var loader = (URLClassLoader) simple.loader()) {
+      Class<?> p = loader.loadClass("demo.Primitives");
+      Class<?> pJson = loader.loadClass("demo.internal.PrimitivesJSON");
+      Object parsed = pJson.getMethod("fromJSON", String.class).invoke(null, """
+          {"d":1.7976931348623157e308,"f":3.4028235e38}""");
+      assertEquals(p.getMethod("d").invoke(parsed), Double.MAX_VALUE);
+      assertEquals(p.getMethod("f").invoke(parsed), Float.MAX_VALUE);
+
+      parsed = pJson.getMethod("fromJSON", String.class).invoke(null, """
+          {"d":{{digits}},"f":{{digits}}}""".replace("{{digits}}", "1" + "0".repeat(38)));
+      assertEquals(p.getMethod("d").invoke(parsed), 1e38d);
+      assertEquals(p.getMethod("f").invoke(parsed), 1e38f);
+    }
+  }
 }

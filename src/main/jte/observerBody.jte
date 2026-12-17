@@ -66,7 +66,7 @@
 @endif
 @for(int i = 0; i < comps.size(); i++)
 @if(comps.get(i).deserialize() && comps.get(i).isFormatted())
-      case ${i} -> this.${comps.get(i).name()} = ${comps.get(i).formatterField()}.parse(value, ${comps.get(i).formatType()}::from);
+      case ${i} -> this.${comps.get(i).name()} = Conversions.toFormatted(${comps.get(i).formatterField()}, value, ${comps.get(i).formatType()}::from, "${comps.get(i).formatType()}");
 @elseif(comps.get(i).deserialize() && (comps.get(i).type().isStringForm() || comps.get(i).type().isStringConvertible()) && !comps.get(i).isEpochInstant())
       case ${i} -> this.${comps.get(i).name()} = @template.fromString(type = comps.get(i).type(), expr = "value");
 @endif
@@ -198,7 +198,7 @@
 @if(!view.catchAll().isEmpty())
     return new AnyObjectObserver();
 @elseif(view.strict())
-    throw new JSONProcessingException("Unknown JSON key [" + key + "] for type [${view.simpleName()}]");
+    throw new JSONProcessingException("Unknown JSON key [" + Conversions.display(key) + "] for type [${view.simpleName()}]");
 @else
     return SkipObserver.INSTANCE;
 @endif
@@ -210,7 +210,7 @@
 @if(!view.catchAll().isEmpty())
     return new AnyArrayObserver();
 @elseif(view.strict())
-    throw new JSONProcessingException("Unknown JSON key [" + key + "] for type [${view.simpleName()}]");
+    throw new JSONProcessingException("Unknown JSON key [" + Conversions.display(key) + "] for type [${view.simpleName()}]");
 @else
     return SkipArrayObserver.INSTANCE;
 @endif
