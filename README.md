@@ -228,7 +228,9 @@ latte test --test=JSONWriterTest
 
 ## Performance
 
-Benchmarked with JMH against Jackson databind and Gson; full methodology in [`benchmarks/`](benchmarks/).
+Benchmarked with JMH against Jackson databind and Gson, serializing to and deserializing from `byte[]`.
+
+<!-- README:PERFORMANCE:START -->
 
 - 2026-12-17T05:07:45Z · MacBook Air (Apple M4) · openjdk version "25.0.4" 2026-07-21 LTS
 - Versions: latte 0.5.1, jackson 2.23.1, gson 2.15.0, JMH 1.37
@@ -254,6 +256,10 @@ Benchmarked with JMH against Jackson databind and Gson; full methodology in [`be
 | large    | 7,273 (343848 B/op)   | 5,639 (352753 B/op)   | 3,179 (772482 B/op)   |
 | numbers  | 30,306 (85888 B/op)   | 22,714 (98760 B/op)   | 14,768 (147744 B/op)  |
 | strings  | 161,008 (21376 B/op)  | 183,357 (22120 B/op)  | 72,614 (82872 B/op)   |
+
+<!-- README:PERFORMANCE:END -->
+
+Per-scenario throughput and allocation tables are in [`benchmarks/BENCHMARKS.md`](benchmarks/BENCHMARKS.md). Methodology and how to run the suite are in [`benchmarks/README.md`](benchmarks/README.md).
 
 ## License
 

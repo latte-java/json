@@ -24,8 +24,13 @@ SCENARIOS="${ALL_SCENARIOS}"
 MODES="${ALL_MODES}"
 LABEL=""
 OUTPUT_DIR="${SCRIPT_DIR}/results"
+DURATION=""
 QUICK=0
-SKIP_INT=0
+NO_BUILD=0
+DO_UPDATE=0
+PROFILES=()
+INCLUDE=""
+COOLDOWN=0
 
 usage() {
   echo "Usage: $0 [OPTIONS]"
@@ -38,8 +43,17 @@ usage() {
   echo "  --modes <list>       Comma-separated mode list (default: serialize,deserialize)"
   echo "  --label <name>       Label for the results file"
   echo "  --output <dir>       Output directory (default: benchmarks/results/)"
+  echo "  --duration <time>    Warmup and measurement iteration time (e.g. 2s; default: 1s)"
   echo "  --quick              1 fork, 3 warmup + 3 measurement iterations (smoke runs)"
-  echo "  --skip-int           Skip 'latte int' at the repo root (reuse the last integration build)"
+  echo "  --no-build           Skip 'latte int' and the benchmarks build (reuse build/dist/lib)"
+  echo "  --cooldown           Before each library, wait until the CPU is back within 2°C of its temperature"
+  echo "                       before the build, so run order gives no library an edge."
+  echo "                       macOS on Apple Silicon only; anywhere else it fails before the build."
+  echo "  --update             Run update-benchmarks.sh on the results when the run completes"
+  echo "  --profile <name>     Add a JMH profiler (repeatable): stack, safepoints, async-profiler, ..."
+  echo "                       gc always runs, since allocation is part of every result."
+  echo "  --include <regex>    JMH include regex, replacing the one built from the lists above"
+  echo "                       (e.g. 'ALatteBenchmark.jwt_deserialize$')"
   echo "  -h, --help           Show this help"
   exit 0
 }
@@ -51,8 +65,13 @@ while [[ $# -gt 0 ]]; do
     --modes)     MODES="${2//,/ }"; shift 2 ;;
     --label)     LABEL="$2"; shift 2 ;;
     --output)    OUTPUT_DIR="$2"; shift 2 ;;
+    --duration)  DURATION="$2"; shift 2 ;;
     --quick)     QUICK=1; shift ;;
-    --skip-int)  SKIP_INT=1; shift ;;
+    --no-build)  NO_BUILD=1; shift ;;
+    --cooldown)  COOLDOWN=1; shift ;;
+    --update)    DO_UPDATE=1; shift ;;
+    --profile)   PROFILES+=("$2"); shift 2 ;;
+    --include)   INCLUDE="$2"; shift 2 ;;
     -h|--help)   usage ;;
     *)           echo "Unknown option: $1"; usage ;;
   esac
@@ -68,6 +87,41 @@ check_command() {
 check_command latte
 check_command java
 check_command jq
+
+# Prints the hottest CPU die temperature in °C, or nothing when it can't be read. macOS on Apple Silicon only: it runs
+# thermal/cpu-temp.swift, compiled into thermal/build/ when the source is newer than the binary.
+cpu_temp() {
+  local src="${SCRIPT_DIR}/thermal/cpu-temp.swift" tool="${SCRIPT_DIR}/thermal/build/cpu-temp"
+  if [[ ! "${tool}" -nt "${src}" ]]; then
+    mkdir -p "$(dirname "${tool}")"
+    swiftc -O -o "${tool}" "${src}" >/dev/null 2>&1 || return 0
+  fi
+  "${tool}" 2>/dev/null || true
+}
+
+# Waits until the CPU is back at or below COOLDOWN_LIMIT_C, for at most COOLDOWN_MAX_S, and records the temperature
+# the library starts at in COOLDOWN_JSON.
+cooldown() {
+  local lib="$1" start="${SECONDS}" temp
+  temp="$(cpu_temp)"
+  while awk -v t="${temp}" -v limit="${COOLDOWN_LIMIT_C}" 'BEGIN { exit !(t > limit) }'; do
+    if (( SECONDS - start >= COOLDOWN_MAX_S )); then
+      echo "    cooldown: still ${temp}°C after $(( SECONDS - start ))s, starting anyway" >&2
+      break
+    fi
+    sleep 15
+    temp="$(cpu_temp)"
+  done
+  echo "    cooldown: ${temp}°C after $(( SECONDS - start ))s"
+  COOLDOWN_JSON="$(jq -c --arg l "${lib}" --arg t "${temp}" --argjson w "$(( SECONDS - start ))" \
+    '. + [{library: $l, startC: ($t | if . == "" then null else tonumber end), waitedS: $w}]' <<< "${COOLDOWN_JSON}")"
+}
+
+if [[ "${COOLDOWN}" -eq 1 && "$(uname -s)" != "Darwin" ]]; then
+  echo "ERROR: --cooldown is only available on macOS on Apple Silicon. It waits on CPU die temperatures, which this"
+  echo "script can't read on $(uname -s). Run without --cooldown."
+  exit 1
+fi
 
 benchmark_class() {
   case "$1" in
@@ -101,6 +155,11 @@ else
   fi
 fi
 JAVA_VERSION="$(java -version 2>&1 | head -1 || echo unknown)"
+GIT_COMMIT="$(git -C "${ROOT_DIR}" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+GIT_DIRTY=false
+if [[ -n "$(git -C "${ROOT_DIR}" status --porcelain --untracked-files=no 2>/dev/null)" ]]; then
+  GIT_DIRTY=true
+fi
 
 LATTE_VERSION="$(sed -n 's/.*name: "json", version: "\([^"]*\)".*/\1/p' "${ROOT_DIR}/project.latte")"
 JACKSON_VERSION="$(sed -n 's/.*jackson-databind:\([0-9][0-9.]*\)".*/\1/p' "${SCRIPT_DIR}/project.latte")"
@@ -113,17 +172,43 @@ echo "System:   ${OS} ${ARCH}, ${CPU_CORES} cores, ${RAM_GB}GB RAM"
 echo "CPU:      ${CPU_MODEL}"
 echo "Java:     ${JAVA_VERSION}"
 echo "Versions: latte ${LATTE_VERSION}, jackson ${JACKSON_VERSION}, gson ${GSON_VERSION}, jmh ${JMH_VERSION}"
+echo "Commit:   ${GIT_COMMIT}$([[ "${GIT_DIRTY}" == true ]] && echo " (uncommitted changes)")"
 echo ""
 
-if [[ "${SKIP_INT}" -eq 0 ]]; then
-  echo "--- Publishing the current library tree (latte int at repo root) ---"
-  (cd "${ROOT_DIR}" && latte int)
+# Libraries run one after another, and a fanless laptop slows down as it heats, so without a pause each library would
+# start on a machine the ones before it had heated. With --cooldown, before each library the run waits until the
+# hottest CPU die sensor is back within COOLDOWN_TOLERANCE_C of its reading here, before the build.
+COOLDOWN_TOLERANCE_C=2
+COOLDOWN_MAX_S=1800
+COOLDOWN_LIMIT_C=""
+COOLDOWN_JSON="[]"
+if [[ "${COOLDOWN}" -eq 1 ]]; then
+  # The first call can compile the reader, so let that heat pass before the reference reading.
+  cpu_temp >/dev/null
+  sleep 15
+  START_TEMP="$(cpu_temp)"
+  if [[ -z "${START_TEMP}" ]]; then
+    echo "ERROR: --cooldown couldn't read the CPU temperature. It needs macOS on Apple Silicon, and swiftc from the"
+    echo "Xcode Command Line Tools to build thermal/cpu-temp.swift. Run without --cooldown."
+    exit 1
+  fi
+  COOLDOWN_LIMIT_C="$(awk -v t="${START_TEMP}" -v d="${COOLDOWN_TOLERANCE_C}" 'BEGIN { printf "%.1f", t + d }')"
+  echo "--- Cooldown: CPU at ${START_TEMP}°C, so each library starts at or below ${COOLDOWN_LIMIT_C}°C ---"
   echo ""
 fi
 
-echo "--- Building the benchmarks project ---"
-(cd "${SCRIPT_DIR}" && latte clean app)
-echo ""
+if [[ "${NO_BUILD}" -eq 0 ]]; then
+  echo "--- Publishing the current library tree (latte int at repo root) ---"
+  (cd "${ROOT_DIR}" && latte int)
+  echo ""
+
+  echo "--- Building the benchmarks project ---"
+  (cd "${SCRIPT_DIR}" && latte clean app)
+  echo ""
+elif [[ ! -d "${SCRIPT_DIR}/build/dist/lib" ]]; then
+  echo "ERROR: --no-build needs an earlier build in build/dist/lib. Run once without it."
+  exit 1
+fi
 
 CLASSPATH="${SCRIPT_DIR}/build/dist/lib/*"
 
@@ -144,14 +229,8 @@ if [[ -z "${LIBRARIES}" ]]; then
 fi
 echo ""
 
-CLASSES=""
-for lib in ${LIBRARIES}; do
-  CLASSES="${CLASSES}$(benchmark_class "${lib}")|"
-done
-CLASSES="${CLASSES%|}"
 SCENARIO_ALT="$(echo "${SCENARIOS}" | tr ' ' '|')"
 MODE_ALT="$(echo "${MODES}" | tr ' ' '|')"
-REGEX="^org\.lattejava\.json\.benchmarks\.(${CLASSES})\.(${SCENARIO_ALT})_(${MODE_ALT})$"
 
 mkdir -p "${OUTPUT_DIR}"
 TIMESTAMP="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -161,16 +240,43 @@ if [[ -n "${LABEL}" ]]; then
 else
   RESULT_FILE="${OUTPUT_DIR}/${DATE_LABEL}.json"
 fi
-RAW_FILE="${RESULT_FILE%.json}-jmh-raw.json"
+RAW_DIR="$(mktemp -d)"
+trap 'rm -rf "${RAW_DIR}"' EXIT
 
-JMH_ARGS=(-prof gc -rf json -rff "${RAW_FILE}")
+# gc is always on: gc.alloc.rate.norm is the allocation column of every result.
+JMH_ARGS=(-prof gc)
 if [[ "${QUICK}" -eq 1 ]]; then
   JMH_ARGS+=(-f 1 -wi 3 -i 3)
 fi
+if [[ -n "${DURATION}" ]]; then
+  JMH_ARGS+=(-w "${DURATION}" -r "${DURATION}")
+fi
+# The length guard keeps macOS bash 3.2 happy under set -u when no profilers are given.
+if [[ ${#PROFILES[@]} -gt 0 ]]; then
+  for profiler in "${PROFILES[@]}"; do
+    [[ "${profiler}" == "gc" ]] || JMH_ARGS+=(-prof "${profiler}")
+  done
+fi
 
-echo "--- Running JMH: ${REGEX} ---"
-java -cp "${CLASSPATH}" org.openjdk.jmh.Main "${REGEX}" "${JMH_ARGS[@]}"
-echo ""
+# Runs JMH for one include regex into a raw results file, after the cooldown when --cooldown is on.
+run_jmh() {
+  local name="$1" regex="$2"
+  echo "--- Running JMH (${name}): ${regex} ---"
+  if [[ "${COOLDOWN}" -eq 1 ]]; then
+    cooldown "${name}"
+  fi
+  java -cp "${CLASSPATH}" org.openjdk.jmh.Main "${regex}" "${JMH_ARGS[@]}" -rf json -rff "${RAW_DIR}/${name}.json"
+  echo ""
+}
+
+# One JMH run per library, so --cooldown has a gap to cool down in. --include replaces them with a single run.
+if [[ -n "${INCLUDE}" ]]; then
+  run_jmh include "${INCLUDE}"
+else
+  for lib in ${LIBRARIES}; do
+    run_jmh "${lib}" "^org\.lattejava\.json\.benchmarks\.$(benchmark_class "${lib}")\.(${SCENARIO_ALT})_(${MODE_ALT})$"
+  done
+fi
 
 RESULTS_JSON="$(jq '[.[] | (.benchmark | capture("\\.(?<class>ALatte|Jackson|Gson)Benchmark\\.(?<scenario>[a-z]+)_(?<mode>serialize|deserialize)$")) as $m | {
   library: ($m.class | ascii_downcase | if . == "alatte" then "latte" else . end),
@@ -181,7 +287,7 @@ RESULTS_JSON="$(jq '[.[] | (.benchmark | capture("\\.(?<class>ALatte|Jackson|Gso
     ops_per_sec_error: .primaryMetric.scoreError,
     alloc_bytes_per_op: ((.secondaryMetrics["gc.alloc.rate.norm"] // .secondaryMetrics["·gc.alloc.rate.norm"]).score // null)
   }
-}]' "${RAW_FILE}")"
+}]' <(jq -s 'add' "${RAW_DIR}"/*.json))"
 
 jq -n \
   --argjson version 1 \
@@ -198,6 +304,11 @@ jq -n \
   --arg latteVersion "${LATTE_VERSION}" \
   --arg jacksonVersion "${JACKSON_VERSION}" \
   --arg gsonVersion "${GSON_VERSION}" \
+  --arg jmhArgs "${JMH_ARGS[*]}" \
+  --arg gitCommit "${GIT_COMMIT}" \
+  --argjson gitDirty "${GIT_DIRTY}" \
+  --arg cooldownLimit "${COOLDOWN_LIMIT_C}" \
+  --argjson cooldownLibraries "${COOLDOWN_JSON}" \
   --argjson results "${RESULTS_JSON}" \
   '{
     version: $version,
@@ -208,13 +319,17 @@ jq -n \
     },
     tools: {
       jmhVersion: $jmhVersion,
+      jmhArgs: $jmhArgs,
       libraryVersions: { latte: $latteVersion, jackson: $jacksonVersion, gson: $gsonVersion }
     },
+    git: { commit: $gitCommit, dirty: $gitDirty },
+    cooldown: (if $cooldownLimit == "" then null
+               else { limitC: ($cooldownLimit | tonumber), libraries: $cooldownLibraries } end),
     results: $results
   }' > "${RESULT_FILE}"
 
-rm -f "${RAW_FILE}"
-echo "=== Results written to ${RESULT_FILE} ==="
+cp "${RESULT_FILE}" "${OUTPUT_DIR}/latest.json"
+echo "=== Results written to ${RESULT_FILE} (copied to ${OUTPUT_DIR}/latest.json) ==="
 echo ""
 
 echo "=== Summary ==="
@@ -225,6 +340,11 @@ echo "${RESULTS_JSON}" | jq -r '.[] | [.library, .scenario, .mode, (.metrics.ops
   while IFS=$'\t' read -r lib scn mode ops alloc; do
     printf "%-9s %-10s %-13s %16.0f %18.1f\n" "${lib}" "${scn}" "${mode}" "${ops}" "${alloc}"
   done
+
+if [[ "${DO_UPDATE}" -eq 1 ]]; then
+  echo ""
+  "${SCRIPT_DIR}/update-benchmarks.sh" "${RESULT_FILE}"
+fi
 
 SUITE_ELAPSED=$(( SECONDS - SUITE_START ))
 echo ""
