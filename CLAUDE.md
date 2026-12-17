@@ -156,7 +156,7 @@ Typed members deserialize straight into the target type. Arbitrary-JSON members 
 - JSON number with `.` or exponent → `BigDecimal`
 - string/boolean/null → `String` / `Boolean` / `null`
 
-Serialization (`JSONWriter`, e.g. `w.any(...)` for catch-all values) accepts `String`, `Boolean`, `Integer`/`Long`/`Short`/`Byte`/`BigInteger`, `BigDecimal`, `Float`/`Double` (NaN/Infinity rejected), `Instant`, `UUID`, `Map`, `List`, and `null`. Anything else throws.
+Serialization (`JSONWriter`, e.g. `w.any(...)` for catch-all values) accepts `String`, `Boolean`, `Integer`/`Long`/`Short`/`Byte`/`BigInteger`, `BigDecimal`, `Float`/`Double` (NaN/Infinity rejected), `Map`, `List`, and `null`. Anything else throws — including `Instant` and `UUID`. An `Object` member is written through `w.any(...)` too.
 
 ## Java module system
 

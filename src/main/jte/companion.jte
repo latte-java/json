@@ -9,7 +9,7 @@ package ${view.companionPackage()};
 
 import module java.base;
 import ${view.qualifiedType()};
-@if(!view.catchAll().isEmpty() || view.hasDynamicMap())
+@if(!view.catchAll().isEmpty() || view.hasDynamicValue())
 import ${view.internalPackage()}.AnyArrayObserver;
 import ${view.internalPackage()}.AnyObjectObserver;
 @endif
@@ -104,6 +104,8 @@ public final class ${view.companionName()} implements JSONObserver<${view.simple
     if (value.${c.read()} == null) { w.nullValue("${c.wireKey()}"); } else { w.key("${c.wireKey()}"); JSONPlan.writeInto(w, ${c.name()}$plan, value.${c.read()}); }
 @elseif(c.type().isDynamicMap())
     if (value.${c.read()} == null) { w.nullValue("${c.wireKey()}"); } else { w.key("${c.wireKey()}"); ${c.name()}Write(w, value.${c.read()}); }
+@elseif(c.type().isObject())
+    w.any("${c.wireKey()}", value.${c.read()});
 @elseif(c.type().hasCompanion())
     if (value.${c.read()} == null) { w.nullValue("${c.wireKey()}"); } else { w.key("${c.wireKey()}"); ${c.type().nestedCompanion()}.write(w, value.${c.read()}); }
 @else

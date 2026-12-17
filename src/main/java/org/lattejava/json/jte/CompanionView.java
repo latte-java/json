@@ -98,9 +98,12 @@ public final class CompanionView {
     return enumImports;
   }
 
-  /** Whether any non-catch-all member is a dynamic {@code Map<String, Object>} (gates the {@code Any*Observer} imports). */
-  public boolean hasDynamicMap() {
-    return components.stream().anyMatch(c -> c.type().isDynamicMap());
+  /**
+   * Whether any non-catch-all member holds arbitrary JSON — a dynamic {@code Map<String, Object>} or an {@code Object}
+   * (gates the {@code Any*Observer} imports).
+   */
+  public boolean hasDynamicValue() {
+    return components.stream().anyMatch(c -> c.type().isDynamicMap() || c.type().isObject());
   }
 
   /** Whether any member uses a typed collection plan (a non-dynamic-map collection member). */

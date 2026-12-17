@@ -69,7 +69,7 @@ Parse failures throw `JSONProcessingException`. Catch the copy generated into yo
 | Scalars     | primitives, boxed primitives, `String`, `BigInteger`, `BigDecimal`, enums, `UUID`, `java.time` types    |
 | Nested      | other `@JSON` records and classes, and sealed `@JSONTypeInfo` interfaces                                |
 | Collections | `List`, `Set`, and `Map`, nested to any depth; `Map` keys must be `String`, `UUID`, an enum, or a `java.time` type |
-| Dynamic     | `Map<String, Object>` (see [Dynamic JSON values](#dynamic-json-values))                                 |
+| Dynamic     | `Object` and `Map<String, Object>` (see [Dynamic JSON values](#dynamic-json-values))                    |
 
 Any other type is a compile error unless the member opts into `@JSONField(asString = true)`.
 
@@ -142,7 +142,7 @@ Every member method is called once per parse, with `null` for a key the document
 
 ### Dynamic JSON values
 
-Members typed as `Map<String, Object>`, including `@JSONCatchAll` buckets, accept arbitrary JSON values, mapped to natural Java shapes. `Map<String, Object>` must be the member's own type: a member typed `Object`, or `Object` inside a `List` or a nested `Map`, is a compile error.
+Members typed as `Object` or `Map<String, Object>`, including `@JSONCatchAll` buckets, accept arbitrary JSON values, mapped to natural Java shapes. An `Object` member takes any JSON value, a scalar or `null` included; a `Map<String, Object>` member takes only an object. Both must be the member's own type: `Object` inside a `List` or a nested `Map` is a compile error.
 
 | JSON                        | Java                                      |
 |-----------------------------|-------------------------------------------|
@@ -155,7 +155,7 @@ Members typed as `Map<String, Object>`, including `@JSONCatchAll` buckets, accep
 | `true` / `false`            | `Boolean`                                 |
 | `null`                      | `null`                                    |
 
-Serializing dynamic values additionally accepts `Integer`, `Short`, `Byte`, `Float`, `Double` (NaN and infinity are rejected), `Instant`, and `UUID`.
+Serializing dynamic values additionally accepts `Integer`, `Short`, `Byte`, `Float`, and `Double` (NaN and infinity are rejected). Any other type throws `JSONProcessingException`.
 
 ### Top-level object constraint
 
