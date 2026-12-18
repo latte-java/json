@@ -6,6 +6,8 @@ package org.lattejava.json.benchmarks.model;
 
 import module java.base;
 
+import com.dslplatform.json.CompiledJson;
+import io.avaje.jsonb.Json;
 import org.lattejava.json.JSON;
 
 /**
@@ -13,6 +15,8 @@ import org.lattejava.json.JSON;
  *
  * @author Brian Pontarelli
  */
+@CompiledJson
 @JSON
+@Json
 public record Item(long id, String sku, String name, int quantity, BigDecimal price, boolean active) {
 }

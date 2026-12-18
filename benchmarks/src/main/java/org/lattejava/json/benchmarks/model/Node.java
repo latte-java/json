@@ -4,6 +4,8 @@
  */
 package org.lattejava.json.benchmarks.model;
 
+import com.dslplatform.json.CompiledJson;
+import io.avaje.jsonb.Json;
 import org.lattejava.json.JSON;
 
 /**
@@ -12,6 +14,8 @@ import org.lattejava.json.JSON;
  *
  * @author Brian Pontarelli
  */
+@CompiledJson
 @JSON
+@Json
 public record Node(String name, int depth, Node child) {
 }

@@ -16,7 +16,7 @@ done
 SCRIPT_DIR="$(cd -P "$(dirname "${SOURCE}")" >/dev/null && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
-ALL_LIBRARIES="latte jackson gson"
+ALL_LIBRARIES="latte jackson jackson3 gson dsl-json avaje-jsonb"
 ALL_SCENARIOS="api deep jwt large numbers strings"
 ALL_MODES="serialize deserialize"
 LIBRARIES="${ALL_LIBRARIES}"
@@ -125,9 +125,12 @@ fi
 
 benchmark_class() {
   case "$1" in
-    latte)   echo "ALatteBenchmark" ;;
-    jackson) echo "JacksonBenchmark" ;;
-    gson)    echo "GsonBenchmark" ;;
+    latte)       echo "ALatteBenchmark" ;;
+    jackson)     echo "JacksonBenchmark" ;;
+    jackson3)    echo "Jackson3Benchmark" ;;
+    gson)        echo "GsonBenchmark" ;;
+    dsl-json)    echo "DslJsonBenchmark" ;;
+    avaje-jsonb) echo "AvajeJsonbBenchmark" ;;
     *)       echo ""; return 1 ;;
   esac
 }
@@ -162,8 +165,12 @@ if [[ -n "$(git -C "${ROOT_DIR}" status --porcelain --untracked-files=no 2>/dev/
 fi
 
 LATTE_VERSION="$(sed -n 's/.*name: "json", version: "\([^"]*\)".*/\1/p' "${ROOT_DIR}/project.latte")"
-JACKSON_VERSION="$(sed -n 's/.*jackson-databind:\([0-9][0-9.]*\)".*/\1/p' "${SCRIPT_DIR}/project.latte")"
+JACKSON_VERSION="$(sed -n 's/.*com.fasterxml.jackson.core:jackson-databind:\([0-9][0-9.]*\)".*/\1/p' "${SCRIPT_DIR}/project.latte")"
+JACKSON3_VERSION="$(sed -n 's/.*tools.jackson.core:jackson-databind:\([0-9][0-9.]*\)".*/\1/p' "${SCRIPT_DIR}/project.latte")"
 GSON_VERSION="$(sed -n 's/.*gson:gson:\([0-9][0-9.]*\)".*/\1/p' "${SCRIPT_DIR}/project.latte")"
+# dsl-json and avaje-jsonb appear in both the processor and compile groups; take the first match.
+DSL_JSON_VERSION="$(sed -n 's/.*com.dslplatform:dsl-json:\([0-9][0-9.]*\)".*/\1/p' "${SCRIPT_DIR}/project.latte" | head -1)"
+AVAJE_JSONB_VERSION="$(sed -n 's/.*io.avaje:avaje-jsonb:\([0-9][0-9.]*\)".*/\1/p' "${SCRIPT_DIR}/project.latte" | head -1)"
 JMH_VERSION="$(sed -n 's/.*jmh-core:\([0-9][0-9.]*\)".*/\1/p' "${SCRIPT_DIR}/project.latte")"
 
 echo "Machine:  ${MACHINE_MODEL}"
@@ -171,7 +178,7 @@ echo "OS:       ${OS_VERSION}"
 echo "System:   ${OS} ${ARCH}, ${CPU_CORES} cores, ${RAM_GB}GB RAM"
 echo "CPU:      ${CPU_MODEL}"
 echo "Java:     ${JAVA_VERSION}"
-echo "Versions: latte ${LATTE_VERSION}, jackson ${JACKSON_VERSION}, gson ${GSON_VERSION}, jmh ${JMH_VERSION}"
+echo "Versions: latte ${LATTE_VERSION}, jackson ${JACKSON_VERSION}, jackson3 ${JACKSON3_VERSION}, gson ${GSON_VERSION}, dsl-json ${DSL_JSON_VERSION}, avaje-jsonb ${AVAJE_JSONB_VERSION}, jmh ${JMH_VERSION}"
 echo "Commit:   ${GIT_COMMIT}$([[ "${GIT_DIRTY}" == true ]] && echo " (uncommitted changes)")"
 echo ""
 
@@ -278,8 +285,8 @@ else
   done
 fi
 
-RESULTS_JSON="$(jq '[.[] | (.benchmark | capture("\\.(?<class>ALatte|Jackson|Gson)Benchmark\\.(?<scenario>[a-z]+)_(?<mode>serialize|deserialize)$")) as $m | {
-  library: ($m.class | ascii_downcase | if . == "alatte" then "latte" else . end),
+RESULTS_JSON="$(jq '[.[] | (.benchmark | capture("\\.(?<class>ALatte|Jackson3|Jackson|Gson|DslJson|AvajeJsonb)Benchmark\\.(?<scenario>[a-z]+)_(?<mode>serialize|deserialize)$")) as $m | {
+  library: ({ALatte: "latte", DslJson: "dsl-json", AvajeJsonb: "avaje-jsonb"}[$m.class] // ($m.class | ascii_downcase)),
   scenario: $m.scenario,
   mode: $m.mode,
   metrics: {
@@ -303,7 +310,10 @@ jq -n \
   --arg jmhVersion "${JMH_VERSION}" \
   --arg latteVersion "${LATTE_VERSION}" \
   --arg jacksonVersion "${JACKSON_VERSION}" \
+  --arg jackson3Version "${JACKSON3_VERSION}" \
   --arg gsonVersion "${GSON_VERSION}" \
+  --arg dslJsonVersion "${DSL_JSON_VERSION}" \
+  --arg avajeJsonbVersion "${AVAJE_JSONB_VERSION}" \
   --arg jmhArgs "${JMH_ARGS[*]}" \
   --arg gitCommit "${GIT_COMMIT}" \
   --argjson gitDirty "${GIT_DIRTY}" \
@@ -320,7 +330,10 @@ jq -n \
     tools: {
       jmhVersion: $jmhVersion,
       jmhArgs: $jmhArgs,
-      libraryVersions: { latte: $latteVersion, jackson: $jacksonVersion, gson: $gsonVersion }
+      libraryVersions: {
+        latte: $latteVersion, jackson: $jacksonVersion, jackson3: $jackson3Version, gson: $gsonVersion,
+        "dsl-json": $dslJsonVersion, "avaje-jsonb": $avajeJsonbVersion
+      }
     },
     git: { commit: $gitCommit, dirty: $gitDirty },
     cooldown: (if $cooldownLimit == "" then null

@@ -31,7 +31,7 @@ JQ_DEFS='
   def mode_name: {serialize: "Serialize", deserialize: "Deserialize"}[.] // .;
   def ordered($preferred): . as $present | ($preferred | map(select(. as $p | $present | index($p))))
     + ($present - $preferred | sort);
-  def libraries: [.results[].library] | unique | ordered(["latte", "jackson", "gson"]);
+  def libraries: [.results[].library] | unique | ordered(["latte", "jackson", "jackson3", "gson", "dsl-json", "avaje-jsonb"]);
   def scenarios: [.results[].scenario] | unique | ordered(["jwt", "api", "deep", "strings", "numbers", "large"]);
   def modes: [.results[].mode] | unique | ordered(["serialize", "deserialize"]);
   def metric($lib; $scenario; $mode; $key):
@@ -49,9 +49,10 @@ JQ_DEFS='
         | "| \($l) | " + ([$r | modes[] as $m | $r | relative($l; $m; "ops_per_sec") | if . == null then "—" else pct end]
             + [$r | modes[] as $m | $r | relative($l; $m; "alloc_bytes_per_op") | if . == null then "—" else pct end]
             | join(" | ")) + " |");
+  def versions: .tools.libraryVersions | to_entries | map("\(.key) \(.value)") | join(", ");
   def run_line:
     "\(.timestamp[0:10]) · \(.system.machineModel) (\(.system.cpuModel)) · \(.system.javaVersion)"
-    + " · latte \(.tools.libraryVersions.latte), jackson \(.tools.libraryVersions.jackson), gson \(.tools.libraryVersions.gson)";
+    + " · \(versions)";
 '
 
 REPORT_BODY="$(mktemp)"
@@ -102,7 +103,7 @@ jq -r "${JQ_DEFS}"'
     "| Machine | \(.system.machineModel), \(.system.cpuModel), \(.system.cpuCores) cores, \(.system.ramGB) GB RAM |",
     "| OS | \(.system.osVersion) (\(.system.arch)) |",
     "| Java | \(.system.javaVersion) |",
-    "| Versions | latte \(.tools.libraryVersions.latte), jackson \(.tools.libraryVersions.jackson), gson \(.tools.libraryVersions.gson), JMH \(.tools.jmhVersion) |",
+    "| Versions | \(versions), JMH \(.tools.jmhVersion) |",
     "| Cooldown | \(if .cooldown == null then "off" else "each library started at or below \(.cooldown.limitC) °C: "
       + ([.cooldown.libraries[] | "\(.library) \(.startC // "?") °C" + (if .waitedS >= 15 then " after \(.waitedS) s" else "" end)]
          | join(", ")) end) |",

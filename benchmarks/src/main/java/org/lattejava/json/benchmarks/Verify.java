@@ -6,6 +6,7 @@ package org.lattejava.json.benchmarks;
 
 import module java.base;
 
+import io.avaje.jsonb.JsonType;
 import org.lattejava.json.benchmarks.model.Account;
 import org.lattejava.json.benchmarks.model.Batch;
 import org.lattejava.json.benchmarks.model.Document;
@@ -29,7 +30,7 @@ import org.lattejava.json.benchmarks.model.internal.NodeJSON;
  * @author Brian Pontarelli
  */
 public final class Verify {
-  private static final List<String> ALL = List.of("latte", "jackson", "gson");
+  private static final List<String> ALL = List.of("latte", "jackson", "jackson3", "gson", "dsl-json", "avaje-jsonb");
 
   private static final Set<String> failed = new TreeSet<>();
 
@@ -84,9 +85,19 @@ public final class Verify {
     if (enabled.contains("jackson")) {
       libs.add(new Lib<>("jackson", Libraries.JACKSON::writeValueAsBytes, b -> Libraries.JACKSON.readValue(b, type)));
     }
+    if (enabled.contains("jackson3")) {
+      libs.add(new Lib<>("jackson3", Libraries.JACKSON3::writeValueAsBytes, b -> Libraries.JACKSON3.readValue(b, type)));
+    }
     if (enabled.contains("gson")) {
       libs.add(new Lib<>("gson", v -> Libraries.GSON.toJson(v).getBytes(StandardCharsets.UTF_8),
           b -> Libraries.GSON.fromJson(new String(b, StandardCharsets.UTF_8), type)));
+    }
+    if (enabled.contains("dsl-json")) {
+      libs.add(new Lib<>("dsl-json", Libraries::dslJsonSerialize, b -> Libraries.dslJsonDeserialize(b, type)));
+    }
+    if (enabled.contains("avaje-jsonb")) {
+      JsonType<T> avajeType = Libraries.AVAJE_JSONB.type(type);
+      libs.add(new Lib<>("avaje-jsonb", avajeType::toJsonBytes, avajeType::fromJson));
     }
 
     byte[] fixture = Payloads.fixture(name);
