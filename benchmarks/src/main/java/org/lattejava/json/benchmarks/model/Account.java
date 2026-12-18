@@ -6,6 +6,8 @@ package org.lattejava.json.benchmarks.model;
 
 import module java.base;
 
+import com.dslplatform.json.CompiledJson;
+import io.avaje.jsonb.Json;
 import org.lattejava.json.JSON;
 
 /**
@@ -13,7 +15,9 @@ import org.lattejava.json.JSON;
  *
  * @author Brian Pontarelli
  */
+@CompiledJson
 @JSON
+@Json
 public record Account(UUID id, String name, String email, AccountType type, Instant createdAt, Instant modifiedAt,
                       Address billing, List<Order> orders, boolean active, long version) {
 }
