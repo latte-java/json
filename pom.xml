@@ -1,0 +1,60 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>org.lattejava</groupId>
+  <artifactId>json</artifactId>
+  <version>0.5.3</version>
+  <name>http</name>
+  <description>Latte's compile-time, high performance, dependency-less JSON library</description>
+  <url>https://lattejava.org/json/</url>
+  <scm>
+    <connection>scm:git:https://github.com/latte-java/json.git</connection>
+    <developerConnection>scm:git:git@github.com:latte-java/json.git</developerConnection>
+    <url>https://github.com/latte-java/json</url>
+  </scm>
+  <developers>
+    <developer>
+      <name>Brian Pontarelli</name>
+      <organization>The Latte Project</organization>
+      <organizationUrl>https://lattejava.org</organizationUrl>
+    </developer>
+    <developer>
+      <name>Daniel DeGroff</name>
+      <organization>The Latte Project</organization>
+      <organizationUrl>https://lattejava.org</organizationUrl>
+    </developer>
+  </developers>
+  <dependencies>
+    <dependency>
+      <groupId>gg.jte</groupId>
+      <artifactId>jte</artifactId>
+      <version>3.2.1</version>
+      <type>jar</type>
+      <scope>compile</scope>
+      <optional>false</optional>
+    </dependency>
+    <dependency>
+      <groupId>gg.jte</groupId>
+      <artifactId>jte-runtime</artifactId>
+      <version>3.2.1</version>
+      <type>jar</type>
+      <scope>compile</scope>
+      <optional>false</optional>
+    </dependency>
+    <dependency>
+      <groupId>org.testng</groupId>
+      <artifactId>testng</artifactId>
+      <version>7.12.0</version>
+      <type>jar</type>
+      <scope>test</scope>
+      <optional>false</optional>
+    </dependency>
+  </dependencies>
+  <licenses>
+    <license>
+      <name>MIT</name>
+      <url>https://opensource.org/license/mit/</url>
+      <distribution>repo</distribution>
+    </license>
+  </licenses>
+</project>
