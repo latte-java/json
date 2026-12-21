@@ -38,6 +38,7 @@ release = loadPlugin(id: "org.lattejava.plugin:release-git:0.6.0")
 
 // Plugin settings
 java.settings.javaVersion = "25"
+java.settings.docArguments = "-Xdoclint:all,-missing -quiet"
 javaTestNG.settings.javaVersion = "25"
 
 target(name: "clean", description: "Cleans the project") {

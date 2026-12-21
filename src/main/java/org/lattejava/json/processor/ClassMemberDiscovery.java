@@ -295,9 +295,9 @@ public final class ClassMemberDiscovery {
   }
 
   /** A resolved JavaBean property: its name, type, the @JSONField/@JSONCatchAll-bearing element (or null), an element
-   *  to attach errors to, the read/write accessor facts, and the independently-resolved @JSONRaw/@JSONCatchAll/
-   *  @JSONField elements (each the first candidate bearing that specific annotation, regardless of what {@code
-   *  config} resolved to). */
+   *  to attach errors to, the read/write accessor facts, and the independently-resolved
+   *  {@code @JSONRaw}/{@code @JSONCatchAll}/{@code @JSONField} elements (each the first candidate bearing that
+   *  specific annotation, regardless of what {@code config} resolved to). */
   public record BeanProperty(String name, TypeMirror type, Element config, Element at, String read, String write,
                              boolean writeSetter, Element raw, Element catchAll, Element field) {}
 }
