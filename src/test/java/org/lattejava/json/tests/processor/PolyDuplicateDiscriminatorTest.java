@@ -53,23 +53,35 @@ public class PolyDuplicateDiscriminatorTest {
     return new Object[][]{{"KEEP_FIRST"}, {"KEEP_LAST"}, {"REJECT"}};
   }
 
-  @Test(dataProvider = "policies")
-  public void repeatedDiscriminatorRejected(String policy) throws Exception {
-    // Use case: A repeated discriminator key is rejected under every duplicate-key policy.
+  @DataProvider
+  public Object[][] discriminatorSpellings() {
+    List<Object[]> cases = new ArrayList<>();
+    for (Object[] row : policies()) {
+      cases.add(new Object[]{row[0], "petType", "petType"});
+      cases.add(new Object[]{row[0], "petType", "pet\\u0054ype"});
+      cases.add(new Object[]{row[0], "pet\\u0054ype", "petType"});
+    }
+    return cases.toArray(Object[][]::new);
+  }
+
+  @Test(dataProvider = "discriminatorSpellings")
+  public void repeatedDiscriminatorRejected(String policy, String first, String second) throws Exception {
+    // Use case: Every policy rejects a repeated discriminator even when one spelling uses a Unicode escape.
     try (var loader = (URLClassLoader) poly.loader()) {
       String json = """
           {
             "name": "Sam",
             "pet": {
-              "petType": "Dog",
-              "petType": "kitty",
+              "{{first}}": "Dog",
+              "{{second}}": "kitty",
               "name": "Rex",
               "packSize": 3
             }
-          }""";
+          }""".replace("{{first}}", first).replace("{{second}}", second);
       Throwable thrown = expectThrows(Throwable.class, () -> parse(loader, json, policy));
       assertEquals(thrown.getClass().getSimpleName(), "JSONProcessingException");
-      assertTrue(thrown.getMessage().contains("Duplicate discriminator key [petType]"), thrown.getMessage());
+      int position = json.indexOf(" \"kitty\"");
+      assertEquals(thrown.getMessage(), "Duplicate discriminator key [petType] at path [$.pet.petType] position [" + position + "]");
     }
   }
 
@@ -107,7 +119,9 @@ public class PolyDuplicateDiscriminatorTest {
               "packSize": 3
             }
           }""";
-      assertEquals(parse(loader, json, policy).toString(), "Owner[name=Sam, pet=Dog[name=Rex, packSize=3]]");
+      String expected = "Owner[name=Sam, pet=Dog[name=Rex, packSize=3]]";
+      assertEquals(parse(loader, json, policy).toString(), expected);
+      assertEquals(parse(loader, json.replace("petType", "pet\\u0054ype"), policy).toString(), expected);
     }
   }
 
