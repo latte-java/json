@@ -143,7 +143,18 @@ markers.
 Keep the summary relative to latte. Give each scenario its own detailed table, with libraries ranked best first.
 Use the highest ops/sec or lowest bytes/op for **vs leader** and the matching latte measurement for **vs latte**.
 Divide the measured value by each reference before rounding to one decimal place. A missing or zero reference
-displays as an em dash. Run `bash test-update-benchmarks.sh` after changing the generator.
+displays as an em dash.
+
+Bold every cell in the Latte row, including its rank. Run `bash test-update-benchmarks.sh` from `benchmarks/`
+after changing the generator.
+
+After `./ec2/bench.sh all` or `./ec2/bench.sh fetch`, use the publish command printed for the selected full run.
+The generator copies the original timestamped file to `results/latest.json`. From the repository root, stage
+the source and both reports together and commit them on the same branch.
+
+```bash
+git add README.md benchmarks/BENCHMARKS.md benchmarks/results/latest.json
+```
 
 ## Workflow for a performance change
 
@@ -153,7 +164,7 @@ displays as an em dash. Run `bash test-update-benchmarks.sh` after changing the 
 4. Compare: `./compare-results.sh results/<...>-before.json results/<...>-after.json`. Rows that moved by 5 %
    or more are flagged (`--threshold` changes that) and the script exits 1 if any got worse.
 5. When the change ships, publish with `./update-benchmarks.sh results/<...>-after.json` and commit
-   `results/latest.json` (copy the labelled file over it if a later run replaced it), `BENCHMARKS.md` and
+   `results/latest.json`, `BENCHMARKS.md` and
    `README.md`.
 
 On fanless laptops heat builds up over a long run and later benchmarks run slower. Narrow both runs to the

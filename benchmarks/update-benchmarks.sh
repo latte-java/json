@@ -42,13 +42,16 @@ JQ_DEFS='
     | [$r | scenarios[] as $s | [$r | metric($lib; $s; $mode; $key), metric("latte"; $s; $mode; $key)]
        | select(.[0] != null and .[1] != null and .[1] > 0) | .[0] / .[1]]
     | geomean;
+  def row($library):
+    (if $library == "latte" then map("**\(.)**") else . end)
+    | "| " + join(" | ") + " |";
   def summary: . as $r
     | "| Library | " + ([modes[] | "\(mode_name) ops/sec"] + [modes[] | "\(mode_name) alloc"] | join(" | ")) + " |",
       "|:--------|" + ([modes[], modes[] | "--:"] | join("|")) + "|",
       (libraries[] as $l
-        | "| \($l) | " + ([$r | modes[] as $m | $r | relative($l; $m; "ops_per_sec") | if . == null then "—" else pct end]
+        | ([$l] + [$r | modes[] as $m | $r | relative($l; $m; "ops_per_sec") | if . == null then "—" else pct end]
             + [$r | modes[] as $m | $r | relative($l; $m; "alloc_bytes_per_op") | if . == null then "—" else pct end]
-            | join(" | ")) + " |");
+            | row($l)));
   def versions: .tools.libraryVersions | to_entries | map("\(.key) \(.value)") | join(", ");
   def run_line:
     "\(.timestamp[0:10]) · \(.system.machineModel) (\(.system.cpuModel)) · \(.system.javaVersion)"
@@ -79,7 +82,9 @@ jq -r "${JQ_DEFS}"'
       "",
       "| # | Library | \($unit) | vs leader | vs latte |",
       "|--:|:--------|--:|--:|--:|",
-      (to_entries[] | "| \(.key + 1) | \(.value.library) | \(.value.value | commas) | \(.value.value | comparison($leader)) | \(.value.value | comparison($base)) |"),
+      (to_entries[] | .value.library as $l
+        | [(.key + 1 | tostring), $l, (.value.value | commas), (.value.value | comparison($leader)), (.value.value | comparison($base))]
+        | row($l)),
       "";
   . as $r
   | "## Summary",
@@ -140,3 +145,11 @@ replace_between() {
 
 replace_between "${REPORT}" "<!-- BENCHMARKS:START -->" "<!-- BENCHMARKS:END -->" "${REPORT_BODY}"
 replace_between "${README}" "<!-- README:PERFORMANCE:START -->" "<!-- README:PERFORMANCE:END -->" "${README_BODY}"
+
+# Keep the original run, including every trial, so the published tables can be regenerated.
+mkdir -p "${SCRIPT_DIR}/results"
+if [[ ! "${RESULT_FILE}" -ef "${SCRIPT_DIR}/results/latest.json" ]]; then
+  cp "${RESULT_FILE}" "${SCRIPT_DIR}/results/latest.json"
+fi
+echo "Stage the report and its source from the repository root"
+echo "git add README.md benchmarks/BENCHMARKS.md benchmarks/results/latest.json"

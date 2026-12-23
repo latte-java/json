@@ -234,7 +234,7 @@ Benchmarked with JMH against Jackson databind and Gson, serializing to and deser
 
 | Library | Serialize ops/sec | Deserialize ops/sec | Serialize alloc | Deserialize alloc |
 |:--------|--:|--:|--:|--:|
-| latte | 100 % | 100 % | 100 % | 100 % |
+| **latte** | **100 %** | **100 %** | **100 %** | **100 %** |
 | jackson | 95 % | 64 % | 243 % | 137 % |
 | jackson3 | 99 % | 54 % | 243 % | 166 % |
 | gson | 50 % | 46 % | 714 % | 288 % |

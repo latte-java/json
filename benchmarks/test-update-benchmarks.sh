@@ -14,6 +14,8 @@ mkdir "$work/benchmarks"
 cp update-benchmarks.sh BENCHMARKS.md "$work/benchmarks/"
 cp ../README.md "$work/"
 cd "$work/benchmarks"
+mkdir results
+echo "{}" > results/latest.json
 cat > run.json <<'JSON'
 {
   "tools": {"libraryVersions": {}},
@@ -28,9 +30,13 @@ JSON
 grep -Fx '#### a' BENCHMARKS.md
 grep -Fx '| # | Library | ops/sec | vs leader | vs latte |' BENCHMARKS.md
 grep -Fx '| 1 | jackson | 100 | 100.0 % | 125.0 % |' BENCHMARKS.md
-grep -Fx '| 2 | latte | 80 | 80.0 % | 100.0 % |' BENCHMARKS.md
+grep -Fx '| **2** | **latte** | **80** | **80.0 %** | **100.0 %** |' BENCHMARKS.md
 grep -Fx '| # | Library | bytes/op | vs leader | vs latte |' BENCHMARKS.md
-grep -Fx '| 1 | latte | 40 | 100.0 % | 100.0 % |' BENCHMARKS.md
+grep -Fx '| **1** | **latte** | **40** | **100.0 %** | **100.0 %** |' BENCHMARKS.md
 grep -Fx '| 2 | jackson | 60 | 150.0 % | 150.0 % |' BENCHMARKS.md
 grep -Fx '| 1 | jackson | 50 | 100.0 % | — |' BENCHMARKS.md
 grep -Fx '| 1 | jackson | 0 | — | — |' BENCHMARKS.md
+grep -F '| **latte** | **100 %**' ../README.md
+cmp run.json results/latest.json
+./update-benchmarks.sh
+cmp run.json results/latest.json

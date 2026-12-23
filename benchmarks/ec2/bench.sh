@@ -271,6 +271,7 @@ cmd_fetch() {
     cp "${file}" "${RESULTS_DIR}/${name}"
     cp "${staging}/run.log" "${RESULTS_DIR}/${name%.json}.log"
     echo "Exported [${RESULTS_DIR}/${name}]"
+    printf 'To publish this run from the repository root, run benchmarks/update-benchmarks.sh %q\n' "benchmarks/results/${name}"
     jq -r '.results | group_by(.library)[] | "  \(.[0].library): \(length) results"' "${file}"
     count=$((count + 1))
   done
@@ -302,7 +303,6 @@ cmd_all() {
   trap - EXIT
 
   cmd_down
-  echo "Results are in [${RESULTS_DIR}]. Publish them with [benchmarks/update-benchmarks.sh <results-file>]."
 }
 
 # --- Main ---
