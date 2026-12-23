@@ -65,18 +65,18 @@ jq -r "${JQ_DEFS}"'
     strings: "strings (10 KB escapes/unicode)", numbers: "numbers (13 KB)", large: "large (110 KB, 1,000 records)"
   }[.] // .;
   def mode_title: {serialize: "Serialize (object → byte[])", deserialize: "Deserialize (byte[] → object)"}[.] // .;
-  # One table: scenarios as rows, libraries as columns, each non-latte cell carrying its ratio to latte.
-  def table($mode; $key): . as $r
-    | "| Scenario | " + (libraries | join(" | ")) + " |",
-      "|:---------|" + ([libraries[] | "--:"] | join("|")) + "|",
+  def comparison($base): if $base > 0 then . / $base | pct else "—" end;
+  def table($mode; $key; $unit): . as $r
+    | "| Scenario | Library | \($unit) | vs leader | vs Latte |",
+      "|:---------|:--------|--:|--:|--:|",
       (scenarios[] as $s
         | ($r | metric("latte"; $s; $mode; $key)) as $base
-        | "| \($s | scenario_label) | "
-          + ([$r | libraries[] as $l | $r | metric($l; $s; $mode; $key)
-              | if . == null then "—"
-                elif $l == "latte" or $base == null or $base <= 0 then commas
-                else "\(commas) (\(. / $base | pct))" end]
-             | join(" | ")) + " |");
+        | [$r.results[] | select(.scenario == $s and .mode == $mode and .metrics[$key] != null)
+           | {library, value: .metrics[$key]}]
+        | sort_by(if $key == "ops_per_sec" then -.value else .value end)
+        | .[0].value as $leader
+        | .[]
+        | "| \($s | scenario_label) | \(.library) | \(.value | commas) | \(.value | comparison($leader)) | \(.value | comparison($base)) |");
   . as $r
   | "## Summary",
     "",
@@ -84,16 +84,19 @@ jq -r "${JQ_DEFS}"'
     "",
     summary,
     "",
+    "For each scenario, **vs leader** compares with the highest throughput or lowest allocation. **vs Latte** compares with Latte.",
+    "Each percentage is the row value divided by the reference value. For example, 125 % allocation means 25 % more bytes per operation.",
+    "",
     (modes[] as $m
       | "## \($m | mode_title)",
         "",
         "### Throughput (ops/sec, higher is better)",
         "",
-        ($r | table($m; "ops_per_sec")),
+        ($r | table($m; "ops_per_sec"; "ops/sec")),
         "",
         "### Allocation (bytes/op, lower is better)",
         "",
-        ($r | table($m; "alloc_bytes_per_op")),
+        ($r | table($m; "alloc_bytes_per_op"; "bytes/op")),
         ""),
     "## Run conditions",
     "",
