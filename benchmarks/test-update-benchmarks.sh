@@ -25,11 +25,12 @@ cat > run.json <<'JSON'
 }
 JSON
 ./update-benchmarks.sh run.json
-grep -Fx '| Scenario | Library | ops/sec | vs leader | vs Latte |' BENCHMARKS.md
-grep -Fx '| a | jackson | 100 | 100 % | 125 % |' BENCHMARKS.md
-grep -Fx '| a | latte | 80 | 80 % | 100 % |' BENCHMARKS.md
-grep -Fx '| Scenario | Library | bytes/op | vs leader | vs Latte |' BENCHMARKS.md
-grep -Fx '| a | latte | 40 | 100 % | 100 % |' BENCHMARKS.md
-grep -Fx '| a | jackson | 60 | 150 % | 150 % |' BENCHMARKS.md
-grep -Fx '| b | jackson | 50 | 100 % | — |' BENCHMARKS.md
-grep -Fx '| b | jackson | 0 | — | — |' BENCHMARKS.md
+grep -Fx '#### a' BENCHMARKS.md
+grep -Fx '| # | Library | ops/sec | vs leader | vs latte |' BENCHMARKS.md
+grep -Fx '| 1 | jackson | 100 | 100.0 % | 125.0 % |' BENCHMARKS.md
+grep -Fx '| 2 | latte | 80 | 80.0 % | 100.0 % |' BENCHMARKS.md
+grep -Fx '| # | Library | bytes/op | vs leader | vs latte |' BENCHMARKS.md
+grep -Fx '| 1 | latte | 40 | 100.0 % | 100.0 % |' BENCHMARKS.md
+grep -Fx '| 2 | jackson | 60 | 150.0 % | 150.0 % |' BENCHMARKS.md
+grep -Fx '| 1 | jackson | 50 | 100.0 % | — |' BENCHMARKS.md
+grep -Fx '| 1 | jackson | 0 | — | — |' BENCHMARKS.md

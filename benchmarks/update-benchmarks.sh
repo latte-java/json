@@ -65,18 +65,22 @@ jq -r "${JQ_DEFS}"'
     strings: "strings (10 KB escapes/unicode)", numbers: "numbers (13 KB)", large: "large (110 KB, 1,000 records)"
   }[.] // .;
   def mode_title: {serialize: "Serialize (object → byte[])", deserialize: "Deserialize (byte[] → object)"}[.] // .;
-  def comparison($base): if $base > 0 then . / $base | pct else "—" end;
-  def table($mode; $key; $unit): . as $r
-    | "| Scenario | Library | \($unit) | vs leader | vs Latte |",
-      "|:---------|:--------|--:|--:|--:|",
-      (scenarios[] as $s
-        | ($r | metric("latte"; $s; $mode; $key)) as $base
-        | [$r.results[] | select(.scenario == $s and .mode == $mode and .metrics[$key] != null)
-           | {library, value: .metrics[$key]}]
-        | sort_by(if $key == "ops_per_sec" then -.value else .value end)
-        | .[0].value as $leader
-        | .[]
-        | "| \($s | scenario_label) | \(.library) | \(.value | commas) | \(.value | comparison($leader)) | \(.value | comparison($base)) |");
+  def pct1: (. * 1000 | round) as $n | "\($n / 10 | floor | commas).\($n % 10) %";
+  def comparison($base): if $base > 0 then . / $base | pct1 else "—" end;
+  # One table per scenario, libraries ranked best first.
+  def tables($mode; $key; $unit): . as $r
+    | scenarios[] as $s
+    | ($r | metric("latte"; $s; $mode; $key)) as $base
+    | [$r.results[] | select(.scenario == $s and .mode == $mode and .metrics[$key] != null)
+       | {library, value: .metrics[$key]}]
+    | sort_by(if $key == "ops_per_sec" then -.value else .value end)
+    | .[0].value as $leader
+    | "#### \($s | scenario_label)",
+      "",
+      "| # | Library | \($unit) | vs leader | vs latte |",
+      "|--:|:--------|--:|--:|--:|",
+      (to_entries[] | "| \(.key + 1) | \(.value.library) | \(.value.value | commas) | \(.value.value | comparison($leader)) | \(.value.value | comparison($base)) |"),
+      "";
   . as $r
   | "## Summary",
     "",
@@ -84,7 +88,7 @@ jq -r "${JQ_DEFS}"'
     "",
     summary,
     "",
-    "For each scenario, **vs leader** compares with the highest throughput or lowest allocation. **vs Latte** compares with Latte.",
+    "Each scenario has its own table, ranked best first. **vs leader** compares with the highest throughput or lowest allocation. **vs latte** compares with latte.",
     "Each percentage is the row value divided by the reference value. For example, 125 % allocation means 25 % more bytes per operation.",
     "",
     (modes[] as $m
@@ -92,12 +96,10 @@ jq -r "${JQ_DEFS}"'
         "",
         "### Throughput (ops/sec, higher is better)",
         "",
-        ($r | table($m; "ops_per_sec"; "ops/sec")),
-        "",
+        ($r | tables($m; "ops_per_sec"; "ops/sec")),
         "### Allocation (bytes/op, lower is better)",
         "",
-        ($r | table($m; "alloc_bytes_per_op"; "bytes/op")),
-        ""),
+        ($r | tables($m; "alloc_bytes_per_op"; "bytes/op"))),
     "## Run conditions",
     "",
     "| | |",

@@ -140,9 +140,9 @@ markers.
 ./update-benchmarks.sh [results-file]   # default: results/latest.json
 ```
 
-Keep the summary relative to Latte. In each detailed table, rank libraries best first within each scenario.
-Use the highest ops/sec or lowest bytes/op for **vs leader** and the matching Latte measurement for **vs Latte**.
-Divide the measured value by each reference before rounding to a whole percent. A missing or zero reference
+Keep the summary relative to latte. Give each scenario its own detailed table, with libraries ranked best first.
+Use the highest ops/sec or lowest bytes/op for **vs leader** and the matching latte measurement for **vs latte**.
+Divide the measured value by each reference before rounding to one decimal place. A missing or zero reference
 displays as an em dash. Run `bash test-update-benchmarks.sh` after changing the generator.
 
 ## Workflow for a performance change
