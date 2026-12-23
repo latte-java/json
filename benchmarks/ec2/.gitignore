@@ -1,0 +1,5 @@
+.state/
+.terraform/
+*.tfstate
+*.tfstate.*
+bench.auto.tfvars.json

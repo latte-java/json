@@ -154,6 +154,31 @@ markers.
 On fanless laptops heat builds up over a long run and later benchmarks run slower. Narrow both runs to the
 same `--scenarios`, or alternate short runs of each side, before trusting a few-percent difference.
 
+## Running on EC2
+
+`ec2/bench.sh` runs the suite on a bare metal EC2 instance made with OpenTofu, copies the results into `results/`,
+and removes the instance. It needs `tofu`, `ssh`, `jq`, `curl` and AWS credentials in the environment.
+
+```bash
+# Create the instance, run the full suite on the HEAD commit, fetch the results, destroy the instance
+./ec2/bench.sh all
+
+# The same, with options passed on to run-benchmarks.sh
+./ec2/bench.sh all -- --libraries latte,jackson --scenarios jwt --quick
+
+# One step at a time
+./ec2/bench.sh up
+./ec2/bench.sh start
+./ec2/bench.sh wait
+./ec2/bench.sh fetch
+./ec2/bench.sh down
+```
+
+The run benchmarks the HEAD commit, sent as a git bundle, so commit tracked changes first; the commit does not
+have to be pushed. Results files are labelled `ec2-<instance-type>`. If a step fails, the instance stays up for
+`./ec2/bench.sh ssh`, and it terminates itself 8 hours after boot. The region, instance type and lifetime limit
+are at the top of `ec2/main.tf`.
+
 ## Cooldown
 
 Each library runs in its own JMH invocation, one after another (latte, jackson, jackson3, gson, dsl-json, avaje-jsonb), and a laptop slows
@@ -184,5 +209,6 @@ before the build and says why. `--include` runs a single JMH invocation, so it g
 - `src/main/java/.../` holds the model records, one JMH class per library, `Libraries`, `Verify` and
   `GenerateFixtures`.
 - `src/main/resources/payloads/` holds the checked-in fixtures.
+- `ec2/` holds the OpenTofu definition and scripts that run the suite on an EC2 instance.
 - `thermal/cpu-temp.swift` reads the CPU die temperature for `--cooldown`.
 - `results/` holds results files; only `latest.json` is committed.
