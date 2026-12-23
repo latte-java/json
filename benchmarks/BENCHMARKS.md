@@ -9,6 +9,78 @@ ops/sec depend on hardware, JVM and thermal state. Re-run on your own hardware b
 
 <!-- BENCHMARKS:START -->
 
-No results published yet. Run `./run-benchmarks.sh --update` to fill in this report.
+## Summary
+
+Each library relative to latte (latte = 100 %), as the geometric mean across all scenarios. For ops/sec higher is better; for allocation lower is better.
+
+| Library | Serialize ops/sec | Deserialize ops/sec | Serialize alloc | Deserialize alloc |
+|:--------|--:|--:|--:|--:|
+| latte | 100 % | 100 % | 100 % | 100 % |
+| jackson | 95 % | 64 % | 243 % | 137 % |
+| jackson3 | 99 % | 54 % | 243 % | 166 % |
+| gson | 50 % | 46 % | 714 % | 288 % |
+| dsl-json | 164 % | 118 % | 107 % | 62 % |
+| avaje-jsonb | 139 % | 115 % | 106 % | 62 % |
+
+## Serialize (object → byte[])
+
+### Throughput (ops/sec, higher is better)
+
+| Scenario | latte | jackson | jackson3 | gson | dsl-json | avaje-jsonb |
+|:---------|--:|--:|--:|--:|--:|--:|
+| jwt (215 B claims) | 1,129,681 | 1,033,468 (91 %) | 980,811 (87 %) | 650,295 (58 %) | 1,897,166 (168 %) | 1,413,140 (125 %) |
+| api (1.5 KB resource) | 182,011 | 146,506 (80 %) | 155,653 (86 %) | 85,470 (47 %) | 245,065 (135 %) | 291,527 (160 %) |
+| deep (0.8 KB, depth 14) | 308,715 | 294,505 (95 %) | 315,814 (102 %) | 164,666 (53 %) | 588,996 (191 %) | 451,372 (146 %) |
+| strings (10 KB escapes/unicode) | 42,039 | 40,726 (97 %) | 39,544 (94 %) | 14,800 (35 %) | 40,710 (97 %) | 41,916 (100 %) |
+| numbers (13 KB) | 16,856 | 17,072 (101 %) | 19,248 (114 %) | 9,535 (57 %) | 32,226 (191 %) | 21,628 (128 %) |
+| large (110 KB, 1,000 records) | 2,174 | 2,253 (104 %) | 2,538 (117 %) | 1,123 (52 %) | 5,354 (246 %) | 4,171 (192 %) |
+
+### Allocation (bytes/op, lower is better)
+
+| Scenario | latte | jackson | jackson3 | gson | dsl-json | avaje-jsonb |
+|:---------|--:|--:|--:|--:|--:|--:|
+| jwt (215 B claims) | 232 | 760 (328 %) | 760 (328 %) | 1,560 (672 %) | 232 (100 %) | 288 (124 %) |
+| api (1.5 KB resource) | 1,640 | 3,048 (186 %) | 3,048 (186 %) | 10,456 (638 %) | 2,432 (148 %) | 1,696 (103 %) |
+| deep (0.8 KB, depth 14) | 848 | 1,904 (225 %) | 1,904 (225 %) | 4,976 (587 %) | 848 (100 %) | 904 (107 %) |
+| strings (10 KB escapes/unicode) | 9,992 | 19,198 (192 %) | 18,801 (188 %) | 131,952 (1,321 %) | 9,992 (100 %) | 10,048 (101 %) |
+| numbers (13 KB) | 13,176 | 50,949 (387 %) | 50,964 (387 %) | 98,374 (747 %) | 13,176 (100 %) | 13,336 (101 %) |
+| large (110 KB, 1,000 records) | 110,123 | 225,409 (205 %) | 225,448 (205 %) | 587,805 (534 %) | 110,269 (100 %) | 110,178 (100 %) |
+
+## Deserialize (byte[] → object)
+
+### Throughput (ops/sec, higher is better)
+
+| Scenario | latte | jackson | jackson3 | gson | dsl-json | avaje-jsonb |
+|:---------|--:|--:|--:|--:|--:|--:|
+| jwt (215 B claims) | 1,745,649 | 795,502 (46 %) | 616,252 (35 %) | 605,657 (35 %) | 1,787,596 (102 %) | 1,486,983 (85 %) |
+| api (1.5 KB resource) | 92,621 | 70,647 (76 %) | 55,962 (60 %) | 64,553 (70 %) | 110,136 (119 %) | 237,438 (256 %) |
+| deep (0.8 KB, depth 14) | 478,300 | 194,880 (41 %) | 121,962 (25 %) | 163,330 (34 %) | 542,626 (113 %) | 410,831 (86 %) |
+| strings (10 KB escapes/unicode) | 44,394 | 51,276 (116 %) | 50,210 (113 %) | 19,881 (45 %) | 36,788 (83 %) | 36,588 (82 %) |
+| numbers (13 KB) | 10,486 | 6,588 (63 %) | 7,689 (73 %) | 5,155 (49 %) | 15,166 (145 %) | 12,502 (119 %) |
+| large (110 KB, 1,000 records) | 2,035 | 1,339 (66 %) | 1,060 (52 %) | 1,071 (53 %) | 3,358 (165 %) | 2,620 (129 %) |
+
+### Allocation (bytes/op, lower is better)
+
+| Scenario | latte | jackson | jackson3 | gson | dsl-json | avaje-jsonb |
+|:---------|--:|--:|--:|--:|--:|--:|
+| jwt (215 B claims) | 688 | 1,480 (215 %) | 1,752 (255 %) | 3,920 (570 %) | 528 (77 %) | 576 (84 %) |
+| api (1.5 KB resource) | 12,040 | 12,824 (107 %) | 15,352 (128 %) | 19,088 (159 %) | 10,160 (84 %) | 2,680 (22 %) |
+| deep (0.8 KB, depth 14) | 1,744 | 4,128 (237 %) | 7,208 (413 %) | 7,312 (419 %) | 1,344 (77 %) | 1,368 (78 %) |
+| strings (10 KB escapes/unicode) | 21,376 | 22,120 (103 %) | 22,392 (105 %) | 82,872 (388 %) | 21,608 (101 %) | 21,280 (100 %) |
+| numbers (13 KB) | 85,889 | 98,761 (115 %) | 73,479 (86 %) | 147,721 (172 %) | 14,848 (17 %) | 52,761 (61 %) |
+| large (110 KB, 1,000 records) | 343,867 | 352,791 (103 %) | 593,147 (172 %) | 772,562 (225 %) | 221,850 (65 %) | 222,323 (65 %) |
+
+## Run conditions
+
+| | |
+|:--|:--|
+| Date | 2026-12-23T19:21:51Z |
+| Machine | c6g.metal, Neoverse-N1, 64 cores, 125 GB RAM |
+| OS | Ubuntu 24.04.5 LTS (aarch64) |
+| Java | openjdk version "25.0.5.1" 2026-11-17 LTS |
+| Versions | latte 0.5.3, jackson 2.23.1, jackson3 3.3.1, gson 2.15.0, dsl-json 2.1.0, avaje-jsonb 3.17, JMH 1.37 |
+| Cooldown | off |
+| JMH args | `-prof gc` (on top of the @Fork/@Warmup/@Measurement defaults in the benchmark classes) |
+| Commit | 24dad8f |
 
 <!-- BENCHMARKS:END -->

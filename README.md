@@ -232,30 +232,16 @@ Benchmarked with JMH against Jackson databind and Gson, serializing to and deser
 
 <!-- README:PERFORMANCE:START -->
 
-- 2026-12-17T05:07:45Z · MacBook Air (Apple M4) · openjdk version "25.0.4" 2026-07-21 LTS
-- Versions: latte 0.5.1, jackson 2.23.1, gson 2.15.0, JMH 1.37
+| Library | Serialize ops/sec | Deserialize ops/sec | Serialize alloc | Deserialize alloc |
+|:--------|--:|--:|--:|--:|
+| latte | 100 % | 100 % | 100 % | 100 % |
+| jackson | 95 % | 64 % | 243 % | 137 % |
+| jackson3 | 99 % | 54 % | 243 % | 166 % |
+| gson | 50 % | 46 % | 714 % | 288 % |
+| dsl-json | 164 % | 118 % | 107 % | 62 % |
+| avaje-jsonb | 139 % | 115 % | 106 % | 62 % |
 
-### serialize (ops/sec; alloc bytes/op in parentheses — higher ops and lower alloc are better)
-
-| Scenario | latte                | jackson               | gson                  |
-|----------|----------------------|-----------------------|-----------------------|
-| api      | 704,521 (1640 B/op)  | 560,185 (3048 B/op)   | 331,980 (10456 B/op)  |
-| deep     | 1,202,009 (848 B/op) | 1,114,746 (1904 B/op) | 625,489 (4976 B/op)   |
-| jwt      | 4,491,722 (232 B/op) | 4,078,222 (760 B/op)  | 2,410,575 (1560 B/op) |
-| large    | 8,517 (110120 B/op)  | 8,866 (225408 B/op)   | 4,316 (587745 B/op)   |
-| numbers  | 63,967 (13176 B/op)  | 62,588 (50949 B/op)   | 36,560 (98384 B/op)   |
-| strings  | 140,286 (9992 B/op)  | 118,670 (19197 B/op)  | 51,698 (131952 B/op)  |
-
-### deserialize (ops/sec; alloc bytes/op in parentheses — higher ops and lower alloc are better)
-
-| Scenario | latte                 | jackson               | gson                  |
-|----------|-----------------------|-----------------------|-----------------------|
-| api      | 318,569 (12000 B/op)  | 257,523 (12824 B/op)  | 216,906 (19088 B/op)  |
-| deep     | 1,493,005 (1744 B/op) | 727,229 (4128 B/op)   | 516,893 (7312 B/op)   |
-| jwt      | 4,680,823 (688 B/op)  | 3,258,521 (1480 B/op) | 1,606,767 (3920 B/op) |
-| large    | 7,273 (343848 B/op)   | 5,639 (352753 B/op)   | 3,179 (772482 B/op)   |
-| numbers  | 30,306 (85888 B/op)   | 22,714 (98760 B/op)   | 14,768 (147744 B/op)  |
-| strings  | 161,008 (21376 B/op)  | 183,357 (22120 B/op)  | 72,614 (82872 B/op)   |
+_2026-12-23 · c6g.metal (Neoverse-N1) · openjdk version "25.0.5.1" 2026-11-17 LTS · latte 0.5.3, jackson 2.23.1, jackson3 3.3.1, gson 2.15.0, dsl-json 2.1.0, avaje-jsonb 3.17._
 
 <!-- README:PERFORMANCE:END -->
 

@@ -128,6 +128,101 @@ public class JSONWriterTest {
   }
 
   @Test
+  public void encodedKeyHoldsQuotedEscapedKeyAndColon() {
+    // Use case: A key is encoded once, with its quotes, escapes, UTF-8 bytes and colon, for reuse on every write.
+    assertEquals(new String(JSONWriter.encodeKey("name"), StandardCharsets.UTF_8), """
+        "name":""");
+    assertEquals(new String(JSONWriter.encodeKey("a\"b\\c\n"), StandardCharsets.UTF_8), """
+        "a\\"b\\\\c\\n":""");
+    assertEquals(new String(JSONWriter.encodeKey("caf\u00e9\ud83d\ude00"), StandardCharsets.UTF_8), """
+        "caf\u00e9\ud83d\ude00":""");
+  }
+
+  @Test
+  public void encodedKeyNullsFollowOmitNulls() {
+    // Use case: A null member written with an encoded key is left out or written as null, as the writer is set.
+    byte[] gone = JSONWriter.encodeKey("gone");
+    JSONWriter omitting = JSONWriter.acquire(true);
+    omitting.beginObject();
+    writeNullMembers(omitting, gone);
+    omitting.string(JSONWriter.encodeKey("kept"), "v");
+    omitting.endObject();
+    assertEquals(omitting.finishString(), """
+        {"kept":"v"}""");
+
+    JSONWriter keeping = JSONWriter.acquire(false);
+    keeping.beginObject();
+    writeNullMembers(keeping, gone);
+    keeping.endObject();
+    assertEquals(keeping.finishString(), """
+        {"gone":null,"gone":null,"gone":null,"gone":null,"gone":null,"gone":null,"gone":null,"gone":null,"gone":null,\
+        "gone":null,"gone":null}""");
+  }
+
+  @Test(dataProvider = "prettyModes")
+  public void encodedKeysWriteTheSameJSONAsStringKeys(boolean pretty) {
+    // Use case: Every member method writes the same output for an encoded key as for the same key as a String.
+    JSONWriter strings = JSONWriter.acquire(true, pretty);
+    strings.beginObject();
+    strings.any("any", List.of("a", 2L));
+    strings.any("anyMap", new LinkedHashMap<>(Map.of("inner", 1L)));
+    strings.bigInteger("bigInteger", new BigInteger("99999999999999999999"));
+    strings.bool("bool", true);
+    strings.bool("boolBoxed", Boolean.FALSE);
+    strings.decimal("bigDecimal", new BigDecimal("1.50"));
+    strings.decimal("double", 0.25d);
+    strings.decimal("doubleBoxed", Double.valueOf(0.5d));
+    strings.decimal("floatBoxed", Float.valueOf(1.5f));
+    strings.instant("instant", Instant.parse("2026-06-12T00:00:00Z"));
+    strings.integer("long", 42L);
+    strings.integer("number", Integer.valueOf(7));
+    strings.key("nested").beginObject().string("caf\u00e9", "x").endObject();
+    strings.string("string", "v");
+    strings.uuid("uuid", UUID.fromString("00000000-0000-0000-0000-000000000001"));
+    strings.endObject();
+    String expected = strings.finishString();
+
+    JSONWriter encoded = JSONWriter.acquire(true, pretty);
+    encoded.beginObject();
+    encoded.any(JSONWriter.encodeKey("any"), List.of("a", 2L));
+    encoded.any(JSONWriter.encodeKey("anyMap"), new LinkedHashMap<>(Map.of("inner", 1L)));
+    encoded.bigInteger(JSONWriter.encodeKey("bigInteger"), new BigInteger("99999999999999999999"));
+    encoded.bool(JSONWriter.encodeKey("bool"), true);
+    encoded.bool(JSONWriter.encodeKey("boolBoxed"), Boolean.FALSE);
+    encoded.decimal(JSONWriter.encodeKey("bigDecimal"), new BigDecimal("1.50"));
+    encoded.decimal(JSONWriter.encodeKey("double"), 0.25d);
+    encoded.decimal(JSONWriter.encodeKey("doubleBoxed"), Double.valueOf(0.5d));
+    encoded.decimal(JSONWriter.encodeKey("floatBoxed"), Float.valueOf(1.5f));
+    encoded.instant(JSONWriter.encodeKey("instant"), Instant.parse("2026-06-12T00:00:00Z"));
+    encoded.integer(JSONWriter.encodeKey("long"), 42L);
+    encoded.integer(JSONWriter.encodeKey("number"), Integer.valueOf(7));
+    encoded.key(JSONWriter.encodeKey("nested")).beginObject().string(JSONWriter.encodeKey("caf\u00e9"), "x").endObject();
+    encoded.string(JSONWriter.encodeKey("string"), "v");
+    encoded.uuid(JSONWriter.encodeKey("uuid"), UUID.fromString("00000000-0000-0000-0000-000000000001"));
+    encoded.endObject();
+    assertEquals(encoded.finishString(), expected);
+  }
+
+  @Test
+  public void encodedKeysWritePrettyAndCompactForms() {
+    // Use case: An encoded key gets the comma between members, and in pretty mode its own line and a space after the colon.
+    byte[] a = JSONWriter.encodeKey("a");
+    byte[] b = JSONWriter.encodeKey("b");
+    JSONWriter compact = JSONWriter.acquire(true);
+    compact.beginObject().integer(a, 1L).string(b, "x").endObject();
+    assertEquals(compact.finishString(), """
+        {"a":1,"b":"x"}""");
+
+    JSONWriter pretty = JSONWriter.acquire(true, true);
+    pretty.beginObject().integer(a, 1L).string(b, "x").endObject();
+    assertEquals(pretty.finishString(), """
+        {
+          "a": 1,
+          "b": "x"
+        }""");
+  }
+
+  @Test
   public void escapingNamedAndQuoteBackslash() {
     // Use case: Quotes, backslashes and the named control characters are written with their short escapes.
     JSONWriter w = JSONWriter.acquire(true);
@@ -497,5 +592,24 @@ public class JSONWriterTest {
     String expected = """
         {"two":"é","three":"性","four":"🚀","lone":"a?b"}""";
     assertEquals(bytes, expected.getBytes(StandardCharsets.UTF_8));
+  }
+
+  @DataProvider
+  public Object[][] prettyModes() {
+    return new Object[][]{{false}, {true}};
+  }
+
+  private static void writeNullMembers(JSONWriter w, byte[] key) {
+    w.any(key, null);
+    w.bigInteger(key, null);
+    w.bool(key, (Boolean) null);
+    w.decimal(key, (BigDecimal) null);
+    w.decimal(key, (Double) null);
+    w.decimal(key, (Float) null);
+    w.instant(key, null);
+    w.integer(key, (Number) null);
+    w.nullValue(key);
+    w.string(key, null);
+    w.uuid(key, null);
   }
 }

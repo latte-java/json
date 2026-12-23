@@ -76,6 +76,51 @@ public final class JSONWriter {
   }
 
   /**
+   * Encodes a member key once, as its quoted and escaped UTF-8 bytes followed by the colon. Generated companions hold
+   * the result in a constant and pass it to the {@code byte[]} key methods, which copy it into the output instead of
+   * escaping the key on every write. The array must not be modified.
+   */
+  public static byte[] encodeKey(String key) {
+    JSONWriter w = new JSONWriter();
+    w.writeStringValue(key);
+    w.ensure(1);
+    w.buf[w.pos++] = ':';
+    return Arrays.copyOf(w.buf, w.pos);
+  }
+
+  /** Same as {@link #any(String, Object)}, with a key encoded by {@link #encodeKey(String)}. */
+  public JSONWriter any(byte[] key, Object value) {
+    switch (value) {
+      case null -> nullValue(key);
+      case String s -> string(key, s);
+      case Boolean b -> bool(key, b.booleanValue());
+      case BigInteger bi -> bigInteger(key, bi);
+      case BigDecimal bd -> decimal(key, bd);
+      case Double d -> decimal(key, d);
+      case Float f -> decimal(key, f);
+      case Number n -> integer(key, n);
+      case Map<?, ?> m -> {
+        key(key);
+        beginObject();
+        for (Map.Entry<?, ?> e : m.entrySet()) {
+          any(String.valueOf(e.getKey()), e.getValue());
+        }
+        endObject();
+      }
+      case List<?> list -> {
+        key(key);
+        beginArray();
+        for (Object element : list) {
+          anyElement(element);
+        }
+        endArray();
+      }
+      default -> throw new JSONProcessingException("Unsupported catch-all value type [" + value.getClass() + "]");
+    }
+    return this;
+  }
+
+  /**
    * Writes {@code value} at {@code key} as its natural JSON shape, recursing into {@code Map}/{@code List}. Used to
    * spread a {@code @JSONCatchAll} map; throws on a value type outside the natural shapes that the parser produces.
    */
@@ -156,6 +201,16 @@ public final class JSONWriter {
     return this;
   }
 
+  /** Same as {@link #bigInteger(String, BigInteger)}, with a key encoded by {@link #encodeKey(String)}. */
+  public JSONWriter bigInteger(byte[] key, BigInteger value) {
+    if (value == null) {
+      return nullValue(key);
+    }
+    writeKey(key);
+    writeAscii(value.toString());
+    return this;
+  }
+
   public JSONWriter bigInteger(String key, BigInteger value) {
     if (value == null) {
       return nullValue(key);
@@ -174,10 +229,25 @@ public final class JSONWriter {
     return this;
   }
 
+  /** Same as {@link #bool(String, boolean)}, with a key encoded by {@link #encodeKey(String)}. */
+  public JSONWriter bool(byte[] key, boolean value) {
+    writeKey(key);
+    writeAscii(value ? "true" : "false");
+    return this;
+  }
+
   public JSONWriter bool(String key, boolean value) {
     writeKey(key);
     writeAscii(value ? "true" : "false");
     return this;
+  }
+
+  /** Same as {@link #bool(String, Boolean)}, with a key encoded by {@link #encodeKey(String)}. */
+  public JSONWriter bool(byte[] key, Boolean value) {
+    if (value == null) {
+      return nullValue(key);
+    }
+    return bool(key, value.booleanValue());
   }
 
   public JSONWriter bool(String key, Boolean value) {
@@ -200,6 +270,16 @@ public final class JSONWriter {
     return boolElement(value.booleanValue());
   }
 
+  /** Same as {@link #decimal(String, BigDecimal)}, with a key encoded by {@link #encodeKey(String)}. */
+  public JSONWriter decimal(byte[] key, BigDecimal value) {
+    if (value == null) {
+      return nullValue(key);
+    }
+    writeKey(key);
+    writeBigDecimal(value);
+    return this;
+  }
+
   public JSONWriter decimal(String key, BigDecimal value) {
     if (value == null) {
       return nullValue(key);
@@ -209,7 +289,24 @@ public final class JSONWriter {
     return this;
   }
 
+  /** Same as {@link #decimal(String, double)}, with a key encoded by {@link #encodeKey(String)}. */
+  public JSONWriter decimal(byte[] key, double value) {
+    writeKey(key);
+    writeDouble(value);
+    return this;
+  }
+
   public JSONWriter decimal(String key, double value) {
+    writeKey(key);
+    writeDouble(value);
+    return this;
+  }
+
+  /** Same as {@link #decimal(String, Double)}, with a key encoded by {@link #encodeKey(String)}. */
+  public JSONWriter decimal(byte[] key, Double value) {
+    if (value == null) {
+      return nullValue(key);
+    }
     writeKey(key);
     writeDouble(value);
     return this;
@@ -221,6 +318,16 @@ public final class JSONWriter {
     }
     writeKey(key);
     writeDouble(value);
+    return this;
+  }
+
+  /** Same as {@link #decimal(String, Float)}, with a key encoded by {@link #encodeKey(String)}. */
+  public JSONWriter decimal(byte[] key, Float value) {
+    if (value == null) {
+      return nullValue(key);
+    }
+    writeKey(key);
+    writeDouble(value.doubleValue());
     return this;
   }
 
@@ -294,6 +401,16 @@ public final class JSONWriter {
     return result;
   }
 
+  /** Same as {@link #instant(String, Instant)}, with a key encoded by {@link #encodeKey(String)}. */
+  public JSONWriter instant(byte[] key, Instant value) {
+    if (value == null) {
+      return nullValue(key);
+    }
+    writeKey(key);
+    writeInstant(value);
+    return this;
+  }
+
   /** Writes an Instant as an ISO-8601 string with output identical to {@code Instant.toString()}. */
   public JSONWriter instant(String key, Instant value) {
     if (value == null) {
@@ -313,9 +430,26 @@ public final class JSONWriter {
     return this;
   }
 
+  /** Same as {@link #integer(String, long)}, with a key encoded by {@link #encodeKey(String)}. */
+  public JSONWriter integer(byte[] key, long value) {
+    writeKey(key);
+    writeLong(value);
+    return this;
+  }
+
   public JSONWriter integer(String key, long value) {
     writeKey(key);
     writeLong(value);
+    return this;
+  }
+
+  /** Same as {@link #integer(String, Number)}, with a key encoded by {@link #encodeKey(String)}. */
+  public JSONWriter integer(byte[] key, Number value) {
+    if (value == null) {
+      return nullValue(key);
+    }
+    writeKey(key);
+    writeAscii(value.toString());
     return this;
   }
 
@@ -341,6 +475,13 @@ public final class JSONWriter {
     return integerElement(value.longValue());
   }
 
+  /** Same as {@link #key(String)}, with a key encoded by {@link #encodeKey(String)}. */
+  public JSONWriter key(byte[] key) {
+    writeKey(key);
+    pendingValue = true;
+    return this;
+  }
+
   /** Writes the member key and separator, leaving the writer expecting the member value next. */
   public JSONWriter key(String key) {
     writeKey(key);
@@ -350,6 +491,16 @@ public final class JSONWriter {
 
   public JSONWriter nullElement() {
     valueStart();
+    writeAscii("null");
+    return this;
+  }
+
+  /** Same as {@link #nullValue(String)}, with a key encoded by {@link #encodeKey(String)}. */
+  public JSONWriter nullValue(byte[] key) {
+    if (omitNulls) {
+      return this;
+    }
+    writeKey(key);
     writeAscii("null");
     return this;
   }
@@ -385,6 +536,16 @@ public final class JSONWriter {
     }
   }
 
+  /** Same as {@link #string(String, String)}, with a key encoded by {@link #encodeKey(String)}. */
+  public JSONWriter string(byte[] key, String value) {
+    if (value == null) {
+      return nullValue(key);
+    }
+    writeKey(key);
+    writeStringValue(value);
+    return this;
+  }
+
   public JSONWriter string(String key, String value) {
     if (value == null) {
       return nullValue(key);
@@ -400,6 +561,16 @@ public final class JSONWriter {
     }
     valueStart();
     writeStringValue(value);
+    return this;
+  }
+
+  /** Same as {@link #uuid(String, UUID)}, with a key encoded by {@link #encodeKey(String)}. */
+  public JSONWriter uuid(byte[] key, UUID value) {
+    if (value == null) {
+      return nullValue(key);
+    }
+    writeKey(key);
+    writeUUID(value);
     return this;
   }
 
@@ -450,6 +621,22 @@ public final class JSONWriter {
   }
 
   /** Writes a newline followed by two spaces per {@code level} of nesting. */
+  /** Writes the comma before every member but the first in its object, and the line break in pretty mode. */
+  private void memberStart() {
+    int top = depth - 1;
+    int idx = top >> 6;
+    long bit = 1L << (top & 63);
+    if ((firstBits[idx] & bit) != 0) {
+      firstBits[idx] &= ~bit;
+    } else {
+      ensure(1);
+      buf[pos++] = ',';
+    }
+    if (pretty) {
+      newlineIndent(depth);
+    }
+  }
+
   private void newlineIndent(int level) {
     int spaces = level << 1;
     ensure(1 + spaces);
@@ -627,19 +814,20 @@ public final class JSONWriter {
     buf[pos++] = '"';
   }
 
-  private void writeKey(String key) {
-    int top = depth - 1;
-    int idx = top >> 6;
-    long bit = 1L << (top & 63);
-    if ((firstBits[idx] & bit) != 0) {
-      firstBits[idx] &= ~bit;
-    } else {
-      ensure(1);
-      buf[pos++] = ',';
-    }
+  /** Writes a key from {@link #encodeKey(String)}: one bulk copy, since the quotes, escapes and colon are in it. */
+  private void writeKey(byte[] key) {
+    memberStart();
+    int length = key.length;
+    ensure(length + 1);
+    System.arraycopy(key, 0, buf, pos, length);
+    pos += length;
     if (pretty) {
-      newlineIndent(depth);
+      buf[pos++] = ' ';
     }
+  }
+
+  private void writeKey(String key) {
+    memberStart();
     writeStringValue(key);
     ensure(2);
     buf[pos++] = ':';

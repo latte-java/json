@@ -50,6 +50,14 @@ public final class ${view.companionName()} implements JSONObserver<${view.simple
   private static final DateTimeFormatter ${c.formatterField()} = DateTimeFormatter.ofPattern("${c.format()}")@if(c.formatNeedsZone()).withZone(ZoneOffset.UTC)@endif;
 @endif
 @endfor
+@for(Component c : view.typedComponents())
+@if(c.serialize())
+  private static final byte[] WRITE_KEY_${c.name()} = JSONWriter.encodeKey("${c.wireKey()}");
+@endif
+@endfor
+@if(!view.discriminatorKey().isEmpty())
+  private static final byte[] WRITE_KEY_DISCRIMINATOR = JSONWriter.encodeKey("${view.discriminatorKey()}");
+@endif
 @for(Component c : view.collectionComponents())
 @if(!c.type().isDynamicMap())
 @template.plan(c = c)
@@ -92,24 +100,24 @@ public final class ${view.companionName()} implements JSONObserver<${view.simple
     boolean prevOmitNulls = w.omitNulls(${view.omitNulls()});
     w.beginObject();
 @if(!view.discriminatorKey().isEmpty())
-    w.string("${view.discriminatorKey()}", "${view.discriminatorValue()}");
+    w.string(WRITE_KEY_DISCRIMINATOR, "${view.discriminatorValue()}");
 @endif
 @for(Component c : view.typedComponents())
 @if(c.serialize())
 @if(c.isFormatted())
-    w.string("${c.wireKey()}", value.${c.read()} == null ? null : ${c.formatterField()}.format(value.${c.read()}));
+    w.string(WRITE_KEY_${c.name()}, value.${c.read()} == null ? null : ${c.formatterField()}.format(value.${c.read()}));
 @elseif(c.isEpochInstant())
-    w.integer("${c.wireKey()}", value.${c.read()} == null ? null : value.${c.read()}.${c.epochMethod()}());
+    w.integer(WRITE_KEY_${c.name()}, value.${c.read()} == null ? null : value.${c.read()}.${c.epochMethod()}());
 @elseif(c.type().isList() || c.type().isSet() || (c.type().isMap() && !c.type().isDynamicMap()))
-    if (value.${c.read()} == null) { w.nullValue("${c.wireKey()}"); } else { w.key("${c.wireKey()}"); JSONPlan.writeInto(w, ${c.name()}$plan, value.${c.read()}); }
+    if (value.${c.read()} == null) { w.nullValue(WRITE_KEY_${c.name()}); } else { w.key(WRITE_KEY_${c.name()}); JSONPlan.writeInto(w, ${c.name()}$plan, value.${c.read()}); }
 @elseif(c.type().isDynamicMap())
-    if (value.${c.read()} == null) { w.nullValue("${c.wireKey()}"); } else { w.key("${c.wireKey()}"); ${c.name()}Write(w, value.${c.read()}); }
+    if (value.${c.read()} == null) { w.nullValue(WRITE_KEY_${c.name()}); } else { w.key(WRITE_KEY_${c.name()}); ${c.name()}Write(w, value.${c.read()}); }
 @elseif(c.type().isObject())
-    w.any("${c.wireKey()}", value.${c.read()});
+    w.any(WRITE_KEY_${c.name()}, value.${c.read()});
 @elseif(c.type().hasCompanion())
-    if (value.${c.read()} == null) { w.nullValue("${c.wireKey()}"); } else { w.key("${c.wireKey()}"); ${c.type().nestedCompanion()}.write(w, value.${c.read()}); }
+    if (value.${c.read()} == null) { w.nullValue(WRITE_KEY_${c.name()}); } else { w.key(WRITE_KEY_${c.name()}); ${c.type().nestedCompanion()}.write(w, value.${c.read()}); }
 @else
-    w.@template.memberCall(type = c.type(), key = "\"" + c.wireKey() + "\"", val = "value." + c.read());
+    w.@template.memberCall(type = c.type(), key = "WRITE_KEY_" + c.name(), val = "value." + c.read());
 @endif
 @endif
 @endfor
