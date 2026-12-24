@@ -42,16 +42,14 @@ JQ_DEFS='
     | [$r | scenarios[] as $s | [$r | metric($lib; $s; $mode; $key), metric("latte"; $s; $mode; $key)]
        | select(.[0] != null and .[1] != null and .[1] > 0) | .[0] / .[1]]
     | geomean;
-  def row($library):
-    (if $library == "latte" then map("**\(.)**") else . end)
-    | "| " + join(" | ") + " |";
+  def row: "| " + join(" | ") + " |";
   def summary: . as $r
     | "| Library | " + ([modes[] | "\(mode_name) ops/sec"] + [modes[] | "\(mode_name) alloc"] | join(" | ")) + " |",
       "|:--------|" + ([modes[], modes[] | "--:"] | join("|")) + "|",
       (libraries[] as $l
         | ([$l] + [$r | modes[] as $m | $r | relative($l; $m; "ops_per_sec") | if . == null then "—" else pct end]
             + [$r | modes[] as $m | $r | relative($l; $m; "alloc_bytes_per_op") | if . == null then "—" else pct end]
-            | row($l)));
+            | row));
   def versions: .tools.libraryVersions | to_entries | map("\(.key) \(.value)") | join(", ");
   def run_line:
     "\(.timestamp[0:10]) · \(.system.machineModel) (\(.system.cpuModel)) · \(.system.javaVersion)"
@@ -84,7 +82,7 @@ jq -r "${JQ_DEFS}"'
       "|--:|:--------|--:|--:|--:|",
       (to_entries[] | .value.library as $l
         | [(.key + 1 | tostring), $l, (.value.value | commas), (.value.value | comparison($leader)), (.value.value | comparison($base))]
-        | row($l)),
+        | row),
       "";
   . as $r
   | "## Summary",
@@ -107,7 +105,7 @@ jq -r "${JQ_DEFS}"'
         ($r | tables($m; "alloc_bytes_per_op"; "bytes/op"))),
     "## Run conditions",
     "",
-    "| | |",
+    "| Setting | Value |",
     "|:--|:--|",
     "| Date | \(.timestamp) |",
     "| Machine | \(.system.machineModel), \(.system.cpuModel), \(.system.cpuCores) cores, \(.system.ramGB) GB RAM |",
@@ -120,8 +118,9 @@ jq -r "${JQ_DEFS}"'
     "| JMH args | `\(.tools.jmhArgs // "-prof gc")` (on top of the @Fork/@Warmup/@Measurement defaults in the benchmark classes) |",
     "| Commit | \(.git.commit // "unknown")\(if .git.dirty == true then " (uncommitted changes)" else "" end) |",
     "",
-    "To reproduce:",
+    "### Benchmark command",
     "",
+    (if .command then empty else "The original command was not recorded. This example uses the available run settings.", "" end),
     "```bash",
     "cd benchmarks",
     (.command // "./run-benchmarks.sh\(if .cooldown == null then "" else " --cooldown" end)"),

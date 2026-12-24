@@ -145,8 +145,9 @@ Use the highest ops/sec or lowest bytes/op for **vs leader** and the matching la
 Divide the measured value by each reference before rounding to one decimal place. A missing or zero reference
 displays as an em dash.
 
-Bold every cell in the Latte row, including its rank. Run `bash test-update-benchmarks.sh` from `benchmarks/`
-after changing the generator.
+Use plain text for every row. Follow the results with a two-column run conditions table and a Bash block
+showing the recorded benchmark command, including its options. Label suggested commands for older runs
+when the original invocation is unknown. Run `bash test-update-benchmarks.sh` after changing the generator.
 
 After `./ec2/bench.sh all` or `./ec2/bench.sh fetch`, use the publish command printed for the selected full run.
 The generator copies the original timestamped file to `results/latest.json`. From the repository root, stage

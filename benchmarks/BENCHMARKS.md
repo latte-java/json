@@ -15,7 +15,7 @@ Each library relative to latte (latte = 100 %), as the geometric mean across all
 
 | Library | Serialize ops/sec | Deserialize ops/sec | Serialize alloc | Deserialize alloc |
 |:--------|--:|--:|--:|--:|
-| **latte** | **100 %** | **100 %** | **100 %** | **100 %** |
+| latte | 100 % | 100 % | 100 % | 100 % |
 | jackson | 95 % | 64 % | 243 % | 137 % |
 | jackson3 | 99 % | 54 % | 243 % | 166 % |
 | gson | 50 % | 46 % | 714 % | 288 % |
@@ -37,7 +37,7 @@ _This run’s original JSON is unavailable. The per-scenario percentages use the
 |--:|:--------|--:|--:|--:|
 | 1 | dsl-json | 1,897,166 | 100.0 % | 167.9 % |
 | 2 | avaje-jsonb | 1,413,140 | 74.5 % | 125.1 % |
-| **3** | **latte** | **1,129,681** | **59.5 %** | **100.0 %** |
+| 3 | latte | 1,129,681 | 59.5 % | 100.0 % |
 | 4 | jackson | 1,033,468 | 54.5 % | 91.5 % |
 | 5 | jackson3 | 980,811 | 51.7 % | 86.8 % |
 | 6 | gson | 650,295 | 34.3 % | 57.6 % |
@@ -48,7 +48,7 @@ _This run’s original JSON is unavailable. The per-scenario percentages use the
 |--:|:--------|--:|--:|--:|
 | 1 | avaje-jsonb | 291,527 | 100.0 % | 160.2 % |
 | 2 | dsl-json | 245,065 | 84.1 % | 134.6 % |
-| **3** | **latte** | **182,011** | **62.4 %** | **100.0 %** |
+| 3 | latte | 182,011 | 62.4 % | 100.0 % |
 | 4 | jackson3 | 155,653 | 53.4 % | 85.5 % |
 | 5 | jackson | 146,506 | 50.3 % | 80.5 % |
 | 6 | gson | 85,470 | 29.3 % | 47.0 % |
@@ -60,7 +60,7 @@ _This run’s original JSON is unavailable. The per-scenario percentages use the
 | 1 | dsl-json | 588,996 | 100.0 % | 190.8 % |
 | 2 | avaje-jsonb | 451,372 | 76.6 % | 146.2 % |
 | 3 | jackson3 | 315,814 | 53.6 % | 102.3 % |
-| **4** | **latte** | **308,715** | **52.4 %** | **100.0 %** |
+| 4 | latte | 308,715 | 52.4 % | 100.0 % |
 | 5 | jackson | 294,505 | 50.0 % | 95.4 % |
 | 6 | gson | 164,666 | 28.0 % | 53.3 % |
 
@@ -68,7 +68,7 @@ _This run’s original JSON is unavailable. The per-scenario percentages use the
 
 | # | Library | ops/sec | vs leader | vs latte |
 |--:|:--------|--:|--:|--:|
-| **1** | **latte** | **42,039** | **100.0 %** | **100.0 %** |
+| 1 | latte | 42,039 | 100.0 % | 100.0 % |
 | 2 | avaje-jsonb | 41,916 | 99.7 % | 99.7 % |
 | 3 | jackson | 40,726 | 96.9 % | 96.9 % |
 | 4 | dsl-json | 40,710 | 96.8 % | 96.8 % |
@@ -83,7 +83,7 @@ _This run’s original JSON is unavailable. The per-scenario percentages use the
 | 2 | avaje-jsonb | 21,628 | 67.1 % | 128.3 % |
 | 3 | jackson3 | 19,248 | 59.7 % | 114.2 % |
 | 4 | jackson | 17,072 | 53.0 % | 101.3 % |
-| **5** | **latte** | **16,856** | **52.3 %** | **100.0 %** |
+| 5 | latte | 16,856 | 52.3 % | 100.0 % |
 | 6 | gson | 9,535 | 29.6 % | 56.6 % |
 
 #### large (110 KB, 1,000 records)
@@ -94,7 +94,7 @@ _This run’s original JSON is unavailable. The per-scenario percentages use the
 | 2 | avaje-jsonb | 4,171 | 77.9 % | 191.9 % |
 | 3 | jackson3 | 2,538 | 47.4 % | 116.7 % |
 | 4 | jackson | 2,253 | 42.1 % | 103.6 % |
-| **5** | **latte** | **2,174** | **40.6 %** | **100.0 %** |
+| 5 | latte | 2,174 | 40.6 % | 100.0 % |
 | 6 | gson | 1,123 | 21.0 % | 51.7 % |
 
 ### Allocation (bytes/op, lower is better)
@@ -104,7 +104,7 @@ _This run’s original JSON is unavailable. The per-scenario percentages use the
 | # | Library | bytes/op | vs leader | vs latte |
 |--:|:--------|--:|--:|--:|
 | 1 | dsl-json | 232 | 100.0 % | 100.0 % |
-| **2** | **latte** | **232** | **100.0 %** | **100.0 %** |
+| 2 | latte | 232 | 100.0 % | 100.0 % |
 | 3 | avaje-jsonb | 288 | 124.1 % | 124.1 % |
 | 4 | jackson | 760 | 327.6 % | 327.6 % |
 | 5 | jackson3 | 760 | 327.6 % | 327.6 % |
@@ -114,7 +114,7 @@ _This run’s original JSON is unavailable. The per-scenario percentages use the
 
 | # | Library | bytes/op | vs leader | vs latte |
 |--:|:--------|--:|--:|--:|
-| **1** | **latte** | **1,640** | **100.0 %** | **100.0 %** |
+| 1 | latte | 1,640 | 100.0 % | 100.0 % |
 | 2 | avaje-jsonb | 1,696 | 103.4 % | 103.4 % |
 | 3 | dsl-json | 2,432 | 148.3 % | 148.3 % |
 | 4 | jackson3 | 3,048 | 185.9 % | 185.9 % |
@@ -126,7 +126,7 @@ _This run’s original JSON is unavailable. The per-scenario percentages use the
 | # | Library | bytes/op | vs leader | vs latte |
 |--:|:--------|--:|--:|--:|
 | 1 | dsl-json | 848 | 100.0 % | 100.0 % |
-| **2** | **latte** | **848** | **100.0 %** | **100.0 %** |
+| 2 | latte | 848 | 100.0 % | 100.0 % |
 | 3 | avaje-jsonb | 904 | 106.6 % | 106.6 % |
 | 4 | jackson3 | 1,904 | 224.5 % | 224.5 % |
 | 5 | jackson | 1,904 | 224.5 % | 224.5 % |
@@ -136,7 +136,7 @@ _This run’s original JSON is unavailable. The per-scenario percentages use the
 
 | # | Library | bytes/op | vs leader | vs latte |
 |--:|:--------|--:|--:|--:|
-| **1** | **latte** | **9,992** | **100.0 %** | **100.0 %** |
+| 1 | latte | 9,992 | 100.0 % | 100.0 % |
 | 2 | dsl-json | 9,992 | 100.0 % | 100.0 % |
 | 3 | avaje-jsonb | 10,048 | 100.6 % | 100.6 % |
 | 4 | jackson3 | 18,801 | 188.2 % | 188.2 % |
@@ -148,7 +148,7 @@ _This run’s original JSON is unavailable. The per-scenario percentages use the
 | # | Library | bytes/op | vs leader | vs latte |
 |--:|:--------|--:|--:|--:|
 | 1 | dsl-json | 13,176 | 100.0 % | 100.0 % |
-| **2** | **latte** | **13,176** | **100.0 %** | **100.0 %** |
+| 2 | latte | 13,176 | 100.0 % | 100.0 % |
 | 3 | avaje-jsonb | 13,336 | 101.2 % | 101.2 % |
 | 4 | jackson | 50,949 | 386.7 % | 386.7 % |
 | 5 | jackson3 | 50,964 | 386.8 % | 386.8 % |
@@ -158,7 +158,7 @@ _This run’s original JSON is unavailable. The per-scenario percentages use the
 
 | # | Library | bytes/op | vs leader | vs latte |
 |--:|:--------|--:|--:|--:|
-| **1** | **latte** | **110,123** | **100.0 %** | **100.0 %** |
+| 1 | latte | 110,123 | 100.0 % | 100.0 % |
 | 2 | avaje-jsonb | 110,178 | 100.0 % | 100.0 % |
 | 3 | dsl-json | 110,269 | 100.1 % | 100.1 % |
 | 4 | jackson | 225,409 | 204.7 % | 204.7 % |
@@ -174,7 +174,7 @@ _This run’s original JSON is unavailable. The per-scenario percentages use the
 | # | Library | ops/sec | vs leader | vs latte |
 |--:|:--------|--:|--:|--:|
 | 1 | dsl-json | 1,787,596 | 100.0 % | 102.4 % |
-| **2** | **latte** | **1,745,649** | **97.7 %** | **100.0 %** |
+| 2 | latte | 1,745,649 | 97.7 % | 100.0 % |
 | 3 | avaje-jsonb | 1,486,983 | 83.2 % | 85.2 % |
 | 4 | jackson | 795,502 | 44.5 % | 45.6 % |
 | 5 | jackson3 | 616,252 | 34.5 % | 35.3 % |
@@ -186,7 +186,7 @@ _This run’s original JSON is unavailable. The per-scenario percentages use the
 |--:|:--------|--:|--:|--:|
 | 1 | avaje-jsonb | 237,438 | 100.0 % | 256.4 % |
 | 2 | dsl-json | 110,136 | 46.4 % | 118.9 % |
-| **3** | **latte** | **92,621** | **39.0 %** | **100.0 %** |
+| 3 | latte | 92,621 | 39.0 % | 100.0 % |
 | 4 | jackson | 70,647 | 29.8 % | 76.3 % |
 | 5 | gson | 64,553 | 27.2 % | 69.7 % |
 | 6 | jackson3 | 55,962 | 23.6 % | 60.4 % |
@@ -196,7 +196,7 @@ _This run’s original JSON is unavailable. The per-scenario percentages use the
 | # | Library | ops/sec | vs leader | vs latte |
 |--:|:--------|--:|--:|--:|
 | 1 | dsl-json | 542,626 | 100.0 % | 113.4 % |
-| **2** | **latte** | **478,300** | **88.1 %** | **100.0 %** |
+| 2 | latte | 478,300 | 88.1 % | 100.0 % |
 | 3 | avaje-jsonb | 410,831 | 75.7 % | 85.9 % |
 | 4 | jackson | 194,880 | 35.9 % | 40.7 % |
 | 5 | gson | 163,330 | 30.1 % | 34.1 % |
@@ -208,7 +208,7 @@ _This run’s original JSON is unavailable. The per-scenario percentages use the
 |--:|:--------|--:|--:|--:|
 | 1 | jackson | 51,276 | 100.0 % | 115.5 % |
 | 2 | jackson3 | 50,210 | 97.9 % | 113.1 % |
-| **3** | **latte** | **44,394** | **86.6 %** | **100.0 %** |
+| 3 | latte | 44,394 | 86.6 % | 100.0 % |
 | 4 | dsl-json | 36,788 | 71.7 % | 82.9 % |
 | 5 | avaje-jsonb | 36,588 | 71.4 % | 82.4 % |
 | 6 | gson | 19,881 | 38.8 % | 44.8 % |
@@ -219,7 +219,7 @@ _This run’s original JSON is unavailable. The per-scenario percentages use the
 |--:|:--------|--:|--:|--:|
 | 1 | dsl-json | 15,166 | 100.0 % | 144.6 % |
 | 2 | avaje-jsonb | 12,502 | 82.4 % | 119.2 % |
-| **3** | **latte** | **10,486** | **69.1 %** | **100.0 %** |
+| 3 | latte | 10,486 | 69.1 % | 100.0 % |
 | 4 | jackson3 | 7,689 | 50.7 % | 73.3 % |
 | 5 | jackson | 6,588 | 43.4 % | 62.8 % |
 | 6 | gson | 5,155 | 34.0 % | 49.2 % |
@@ -230,7 +230,7 @@ _This run’s original JSON is unavailable. The per-scenario percentages use the
 |--:|:--------|--:|--:|--:|
 | 1 | dsl-json | 3,358 | 100.0 % | 165.0 % |
 | 2 | avaje-jsonb | 2,620 | 78.0 % | 128.7 % |
-| **3** | **latte** | **2,035** | **60.6 %** | **100.0 %** |
+| 3 | latte | 2,035 | 60.6 % | 100.0 % |
 | 4 | jackson | 1,339 | 39.9 % | 65.8 % |
 | 5 | gson | 1,071 | 31.9 % | 52.6 % |
 | 6 | jackson3 | 1,060 | 31.6 % | 52.1 % |
@@ -243,7 +243,7 @@ _This run’s original JSON is unavailable. The per-scenario percentages use the
 |--:|:--------|--:|--:|--:|
 | 1 | dsl-json | 528 | 100.0 % | 76.7 % |
 | 2 | avaje-jsonb | 576 | 109.1 % | 83.7 % |
-| **3** | **latte** | **688** | **130.3 %** | **100.0 %** |
+| 3 | latte | 688 | 130.3 % | 100.0 % |
 | 4 | jackson | 1,480 | 280.3 % | 215.1 % |
 | 5 | jackson3 | 1,752 | 331.8 % | 254.7 % |
 | 6 | gson | 3,920 | 742.4 % | 569.8 % |
@@ -254,7 +254,7 @@ _This run’s original JSON is unavailable. The per-scenario percentages use the
 |--:|:--------|--:|--:|--:|
 | 1 | avaje-jsonb | 2,680 | 100.0 % | 22.3 % |
 | 2 | dsl-json | 10,160 | 379.1 % | 84.4 % |
-| **3** | **latte** | **12,040** | **449.3 %** | **100.0 %** |
+| 3 | latte | 12,040 | 449.3 % | 100.0 % |
 | 4 | jackson | 12,824 | 478.5 % | 106.5 % |
 | 5 | jackson3 | 15,352 | 572.8 % | 127.5 % |
 | 6 | gson | 19,088 | 712.2 % | 158.5 % |
@@ -265,7 +265,7 @@ _This run’s original JSON is unavailable. The per-scenario percentages use the
 |--:|:--------|--:|--:|--:|
 | 1 | dsl-json | 1,344 | 100.0 % | 77.1 % |
 | 2 | avaje-jsonb | 1,368 | 101.8 % | 78.4 % |
-| **3** | **latte** | **1,744** | **129.8 %** | **100.0 %** |
+| 3 | latte | 1,744 | 129.8 % | 100.0 % |
 | 4 | jackson | 4,128 | 307.1 % | 236.7 % |
 | 5 | jackson3 | 7,208 | 536.3 % | 413.3 % |
 | 6 | gson | 7,312 | 544.0 % | 419.3 % |
@@ -275,7 +275,7 @@ _This run’s original JSON is unavailable. The per-scenario percentages use the
 | # | Library | bytes/op | vs leader | vs latte |
 |--:|:--------|--:|--:|--:|
 | 1 | avaje-jsonb | 21,280 | 100.0 % | 99.6 % |
-| **2** | **latte** | **21,376** | **100.5 %** | **100.0 %** |
+| 2 | latte | 21,376 | 100.5 % | 100.0 % |
 | 3 | dsl-json | 21,608 | 101.5 % | 101.1 % |
 | 4 | jackson | 22,120 | 103.9 % | 103.5 % |
 | 5 | jackson3 | 22,392 | 105.2 % | 104.8 % |
@@ -288,7 +288,7 @@ _This run’s original JSON is unavailable. The per-scenario percentages use the
 | 1 | dsl-json | 14,848 | 100.0 % | 17.3 % |
 | 2 | avaje-jsonb | 52,761 | 355.3 % | 61.4 % |
 | 3 | jackson3 | 73,479 | 494.9 % | 85.6 % |
-| **4** | **latte** | **85,889** | **578.5 %** | **100.0 %** |
+| 4 | latte | 85,889 | 578.5 % | 100.0 % |
 | 5 | jackson | 98,761 | 665.1 % | 115.0 % |
 | 6 | gson | 147,721 | 994.9 % | 172.0 % |
 
@@ -298,14 +298,14 @@ _This run’s original JSON is unavailable. The per-scenario percentages use the
 |--:|:--------|--:|--:|--:|
 | 1 | dsl-json | 221,850 | 100.0 % | 64.5 % |
 | 2 | avaje-jsonb | 222,323 | 100.2 % | 64.7 % |
-| **3** | **latte** | **343,867** | **155.0 %** | **100.0 %** |
+| 3 | latte | 343,867 | 155.0 % | 100.0 % |
 | 4 | jackson | 352,791 | 159.0 % | 102.6 % |
 | 5 | jackson3 | 593,147 | 267.4 % | 172.5 % |
 | 6 | gson | 772,562 | 348.2 % | 224.7 % |
 
 ## Run conditions
 
-| | |
+| Setting | Value |
 |:--|:--|
 | Date | 2026-12-23T19:21:51Z |
 | Machine | c6g.metal, Neoverse-N1, 64 cores, 125 GB RAM |
@@ -316,7 +316,9 @@ _This run’s original JSON is unavailable. The per-scenario percentages use the
 | JMH args | `-prof gc` (on top of the @Fork/@Warmup/@Measurement defaults in the benchmark classes) |
 | Commit | 24dad8f |
 
-To reproduce:
+### Benchmark command
+
+The original command was not recorded. This example uses the available run settings.
 
 ```bash
 cd benchmarks

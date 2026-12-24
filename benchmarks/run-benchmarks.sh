@@ -59,7 +59,11 @@ usage() {
 }
 
 # The options this run was started with, recorded in the results so the report can show how to reproduce it.
-RUN_ARGS="$*"
+RUN_COMMAND="./run-benchmarks.sh"
+if (( $# > 0 )); then
+  printf -v RUN_ARGS ' %q' "$@"
+  RUN_COMMAND+="${RUN_ARGS}"
+fi
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --libraries) LIBRARIES="${2//,/ }"; shift 2 ;;
@@ -301,7 +305,7 @@ RESULTS_JSON="$(jq '[.[] | (.benchmark | capture("\\.(?<class>ALatte|Jackson3|Ja
 jq -n \
   --argjson version 1 \
   --arg timestamp "${TIMESTAMP}" \
-  --arg command "./run-benchmarks.sh${RUN_ARGS:+ ${RUN_ARGS}}" \
+  --arg command "${RUN_COMMAND}" \
   --arg os "${OS}" \
   --arg arch "${ARCH}" \
   --arg osVersion "${OS_VERSION}" \
