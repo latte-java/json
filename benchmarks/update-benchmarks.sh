@@ -118,7 +118,15 @@ jq -r "${JQ_DEFS}"'
       + ([.cooldown.libraries[] | "\(.library) \(.startC // "?") °C" + (if .waitedS >= 15 then " after \(.waitedS) s" else "" end)]
          | join(", ")) end) |",
     "| JMH args | `\(.tools.jmhArgs // "-prof gc")` (on top of the @Fork/@Warmup/@Measurement defaults in the benchmark classes) |",
-    "| Commit | \(.git.commit // "unknown")\(if .git.dirty == true then " (uncommitted changes)" else "" end) |"
+    "| Commit | \(.git.commit // "unknown")\(if .git.dirty == true then " (uncommitted changes)" else "" end) |",
+    "",
+    "To reproduce:",
+    "",
+    "```bash",
+    "cd benchmarks",
+    (.command // "./run-benchmarks.sh\(if .cooldown == null then "" else " --cooldown" end)"),
+    "./update-benchmarks.sh",
+    "```"
 ' "${RESULT_FILE}" > "${REPORT_BODY}"
 
 jq -r "${JQ_DEFS}"'

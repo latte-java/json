@@ -316,4 +316,12 @@ _This run’s original JSON is unavailable. The per-scenario percentages use the
 | JMH args | `-prof gc` (on top of the @Fork/@Warmup/@Measurement defaults in the benchmark classes) |
 | Commit | 24dad8f |
 
+To reproduce:
+
+```bash
+cd benchmarks
+./run-benchmarks.sh
+./update-benchmarks.sh
+```
+
 <!-- BENCHMARKS:END -->
