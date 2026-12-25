@@ -228,20 +228,47 @@ latte test --test=JSONWriterTest
 
 ## Performance
 
-Benchmarked with JMH against Jackson databind and Gson, serializing to and deserializing from `byte[]`.
+Benchmarked with JMH against Jackson 2 and 3, Gson, DSL-JSON and avaje-jsonb, serializing to and deserializing from `byte[]`. Each row is the geometric mean across six scenarios, ranked by ops/sec. The percentages compare ops/sec.
 
 <!-- README:PERFORMANCE:START -->
 
-| Library | Serialize ops/sec | Deserialize ops/sec | Serialize alloc | Deserialize alloc |
-|:--------|--:|--:|--:|--:|
-| latte | 100 % | 100 % | 100 % | 100 % |
-| jackson | 95 % | 64 % | 243 % | 137 % |
-| jackson3 | 99 % | 54 % | 243 % | 166 % |
-| gson | 50 % | 46 % | 714 % | 288 % |
-| dsl-json | 164 % | 118 % | 107 % | 62 % |
-| avaje-jsonb | 139 % | 115 % | 106 % | 62 % |
+### Serialize (object → byte[])
 
-_2026-12-23 · c6g.metal (Neoverse-N1) · openjdk version "25.0.5.1" 2026-11-17 LTS · latte 0.5.3, jackson 2.23.1, jackson3 3.3.1, gson 2.15.0, dsl-json 2.1.0, avaje-jsonb 3.17._
+| # | Library | ops/sec | bytes/op | vs leader | vs latte |
+|--:|:--------|--:|--:|--:|--:|
+| 1 | dsl-json | 111,519 | 4,368 | 100.0 % | 164.3 % |
+| 2 | avaje-jsonb | 94,299 | 4,322 | 84.6 % | 138.9 % |
+| 3 | latte | 67,875 | 4,090 | 60.9 % | 100.0 % |
+| 4 | jackson3 | 67,327 | 9,920 | 60.4 % | 99.2 % |
+| 5 | jackson | 64,174 | 9,954 | 57.5 % | 94.5 % |
+| 6 | gson | 33,645 | 29,196 | 30.2 % | 49.6 % |
+
+### Deserialize (byte[] → object)
+
+| # | Library | ops/sec | bytes/op | vs leader | vs latte |
+|--:|:--------|--:|--:|--:|--:|
+| 1 | dsl-json | 76,482 | 8,948 | 100.0 % | 118.2 % |
+| 2 | avaje-jsonb | 74,706 | 8,988 | 97.7 % | 115.5 % |
+| 3 | latte | 64,686 | 14,454 | 84.6 % | 100.0 % |
+| 4 | jackson | 41,288 | 19,807 | 54.0 % | 63.8 % |
+| 5 | jackson3 | 34,618 | 23,960 | 45.3 % | 53.5 % |
+| 6 | gson | 29,804 | 41,589 | 39.0 % | 46.1 % |
+
+_Benchmark performed 2026-12-23 on c6g.metal, Neoverse-N1, 64 cores, 125 GB RAM._
+_OS: Ubuntu 24.04.5 LTS (aarch64)._
+_Java: openjdk version "25.0.5.1" 2026-11-17 LTS._
+_Versions: latte 0.5.3, jackson 2.23.1, jackson3 3.3.1, gson 2.15.0, dsl-json 2.1.0, avaje-jsonb 3.17, JMH 1.37._
+_Cooldown: off._
+
+The original command was not recorded. This example uses the available run settings.
+
+```bash
+cd benchmarks
+./run-benchmarks.sh
+./update-benchmarks.sh
+```
+
+This run had no cooldown, so run order may have affected the results. Add `--cooldown` when you rerun it.
 
 <!-- README:PERFORMANCE:END -->
 

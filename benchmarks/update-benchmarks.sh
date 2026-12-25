@@ -27,8 +27,6 @@ echo "Using ${RESULT_FILE}"
 JQ_DEFS='
   def commas: (round | tostring) as $s | ($s | length) as $n
     | [range(0; $n) | $s[.:. + 1] + (if . < $n - 1 and ($n - . - 1) % 3 == 0 then "," else "" end)] | join("");
-  def pct: (. * 100 | commas) + " %";
-  def mode_name: {serialize: "Serialize", deserialize: "Deserialize"}[.] // .;
   def ordered($preferred): . as $present | ($preferred | map(select(. as $p | $present | index($p))))
     + ($present - $preferred | sort);
   def libraries: [.results[].library] | unique | ordered(["latte", "jackson", "jackson3", "gson", "dsl-json", "avaje-jsonb"]);
@@ -37,23 +35,38 @@ JQ_DEFS='
   def metric($lib; $scenario; $mode; $key):
     first(.results[] | select(.library == $lib and .scenario == $scenario and .mode == $mode) | .metrics[$key]) // null;
   def geomean: if length == 0 then null else (map(log) | add / length | exp) end;
-  # Geometric mean, across scenarios, of this library relative to latte.
-  def relative($lib; $mode; $key): . as $r
-    | [$r | scenarios[] as $s | [$r | metric($lib; $s; $mode; $key), metric("latte"; $s; $mode; $key)]
-       | select(.[0] != null and .[1] != null and .[1] > 0) | .[0] / .[1]]
-    | geomean;
+  # Geometric mean, across scenarios, of the measurements of one library.
+  def overall($lib; $mode; $key): [.results[] | select(.library == $lib and .mode == $mode) | .metrics[$key] | select(. != null and . > 0)] | geomean;
+  def row: "| " + join(" | ") + " |";
+  def pct1: (. * 1000 | round) as $n | "\($n / 10 | floor | commas).\($n % 10) %";
+  def comparison($base): if $base != null and $base > 0 then . / $base | pct1 else "—" end;
+  def mode_title: {serialize: "Serialize (object → byte[])", deserialize: "Deserialize (byte[] → object)"}[.] // .;
+  # One table per direction, libraries ranked best first by ops/sec.
   def summary: . as $r
-    | "| Library | " + ([modes[] | "\(mode_name) ops/sec"] + [modes[] | "\(mode_name) alloc"] | join(" | ")) + " |",
-      "|:--------|" + ([modes[], modes[] | "--:"] | join("|")) + "|",
-      (libraries[] as $l
-        | "| \($l) | " + ([$r | modes[] as $m | $r | relative($l; $m; "ops_per_sec") | if . == null then "—" else pct end]
-            + [$r | modes[] as $m | $r | relative($l; $m; "alloc_bytes_per_op") | if . == null then "—" else pct end]
-            | join(" | ")) + " |");
-  def versions: .tools.libraryVersions | to_entries | map("\(.key) \(.value)") | join(", ");
-  def run_line:
-    "\(.timestamp[0:10]) · \(.system.machineModel) (\(.system.cpuModel)) · \(.system.javaVersion)"
-    + " · \(versions)";
+    | modes[] as $m
+    | [$r | libraries[] as $l | {library: $l, ops: ($r | overall($l; $m; "ops_per_sec")), alloc: ($r | overall($l; $m; "alloc_bytes_per_op"))}
+       | select(.ops != null)]
+    | sort_by(-.ops)
+    | .[0].ops as $leader
+    | (map(select(.library == "latte"))[0].ops) as $latte
+    | "### \($m | mode_title)",
+      "",
+      "| # | Library | ops/sec | bytes/op | vs leader | vs latte |",
+      "|--:|:--------|--:|--:|--:|--:|",
+      (to_entries[] | .value as $v
+        | [(.key + 1 | tostring), $v.library, ($v.ops | commas), ($v.alloc | if . == null then "—" else commas end),
+           ($v.ops | comparison($leader)), ($v.ops | comparison($latte))]
+        | row),
+      "";
 '
+
+# Args: $1=format (report or readme)
+run_conditions() {
+  jq -r --arg format "$1" --arg heading "##" --arg noun library \
+    --arg settings "JMH \`$(jq -r '.tools.jmhArgs // "-prof gc"' "${RESULT_FILE}")\` on top of the defaults in the benchmark classes" \
+    --arg fallback "./run-benchmarks.sh$(jq -r 'if .cooldown then " --cooldown" else "" end' "${RESULT_FILE}")" \
+    -f "${SCRIPT_DIR}/run-conditions.jq" "${RESULT_FILE}"
+}
 
 REPORT_BODY="$(mktemp)"
 README_BODY="$(mktemp)"
@@ -64,58 +77,45 @@ jq -r "${JQ_DEFS}"'
     jwt: "jwt (215 B claims)", api: "api (1.5 KB resource)", deep: "deep (0.8 KB, depth 14)",
     strings: "strings (10 KB escapes/unicode)", numbers: "numbers (13 KB)", large: "large (110 KB, 1,000 records)"
   }[.] // .;
-  def mode_title: {serialize: "Serialize (object → byte[])", deserialize: "Deserialize (byte[] → object)"}[.] // .;
-  # One table: scenarios as rows, libraries as columns, each non-latte cell carrying its ratio to latte.
-  def table($mode; $key): . as $r
-    | "| Scenario | " + (libraries | join(" | ")) + " |",
-      "|:---------|" + ([libraries[] | "--:"] | join("|")) + "|",
-      (scenarios[] as $s
-        | ($r | metric("latte"; $s; $mode; $key)) as $base
-        | "| \($s | scenario_label) | "
-          + ([$r | libraries[] as $l | $r | metric($l; $s; $mode; $key)
-              | if . == null then "—"
-                elif $l == "latte" or $base == null or $base <= 0 then commas
-                else "\(commas) (\(. / $base | pct))" end]
-             | join(" | ")) + " |");
+  # One table per scenario, libraries ranked best first.
+  def tables($mode; $key; $unit): . as $r
+    | scenarios[] as $s
+    | ($r | metric("latte"; $s; $mode; $key)) as $base
+    | [$r.results[] | select(.scenario == $s and .mode == $mode and .metrics[$key] != null)
+       | {library, value: .metrics[$key]}]
+    | sort_by(if $key == "ops_per_sec" then -.value else .value end)
+    | .[0].value as $leader
+    | "#### \($s | scenario_label)",
+      "",
+      "| # | Library | \($unit) | vs leader | vs latte |",
+      "|--:|:--------|--:|--:|--:|",
+      (to_entries[] | .value.library as $l
+        | [(.key + 1 | tostring), $l, (.value.value | commas), (.value.value | comparison($leader)), (.value.value | comparison($base))]
+        | row),
+      "";
   . as $r
   | "## Summary",
     "",
-    "Each library relative to latte (latte = 100 %), as the geometric mean across all scenarios. For ops/sec higher is better; for allocation lower is better.",
+    "The geometric mean across all scenarios, ranked by ops/sec. The percentages compare ops/sec. For ops/sec higher is better; for bytes/op lower is better.",
     "",
     summary,
+    "Each scenario has its own table, ranked best first. **vs leader** compares with the highest throughput or lowest allocation. **vs latte** compares with latte.",
+    "Each percentage is the row value divided by the reference value. For example, 125 % allocation means 25 % more bytes per operation.",
     "",
     (modes[] as $m
       | "## \($m | mode_title)",
         "",
         "### Throughput (ops/sec, higher is better)",
         "",
-        ($r | table($m; "ops_per_sec")),
-        "",
+        ($r | tables($m; "ops_per_sec"; "ops/sec")),
         "### Allocation (bytes/op, lower is better)",
         "",
-        ($r | table($m; "alloc_bytes_per_op")),
-        ""),
-    "## Run conditions",
-    "",
-    "| | |",
-    "|:--|:--|",
-    "| Date | \(.timestamp) |",
-    "| Machine | \(.system.machineModel), \(.system.cpuModel), \(.system.cpuCores) cores, \(.system.ramGB) GB RAM |",
-    "| OS | \(.system.osVersion) (\(.system.arch)) |",
-    "| Java | \(.system.javaVersion) |",
-    "| Versions | \(versions), JMH \(.tools.jmhVersion) |",
-    "| Cooldown | \(if .cooldown == null then "off" else "each library started at or below \(.cooldown.limitC) °C: "
-      + ([.cooldown.libraries[] | "\(.library) \(.startC // "?") °C" + (if .waitedS >= 15 then " after \(.waitedS) s" else "" end)]
-         | join(", ")) end) |",
-    "| JMH args | `\(.tools.jmhArgs // "-prof gc")` (on top of the @Fork/@Warmup/@Measurement defaults in the benchmark classes) |",
-    "| Commit | \(.git.commit // "unknown")\(if .git.dirty == true then " (uncommitted changes)" else "" end) |"
+        ($r | tables($m; "alloc_bytes_per_op"; "bytes/op")))
 ' "${RESULT_FILE}" > "${REPORT_BODY}"
+run_conditions report >> "${REPORT_BODY}"
 
-jq -r "${JQ_DEFS}"'
-  summary,
-  "",
-  "_\(run_line)._"
-' "${RESULT_FILE}" > "${README_BODY}"
+jq -r "${JQ_DEFS}"' summary ' "${RESULT_FILE}" > "${README_BODY}"
+run_conditions readme >> "${README_BODY}"
 
 # Replaces the lines between the start and end markers in a file, keeping the markers.
 replace_between() {
@@ -135,3 +135,11 @@ replace_between() {
 
 replace_between "${REPORT}" "<!-- BENCHMARKS:START -->" "<!-- BENCHMARKS:END -->" "${REPORT_BODY}"
 replace_between "${README}" "<!-- README:PERFORMANCE:START -->" "<!-- README:PERFORMANCE:END -->" "${README_BODY}"
+
+# Keep the original run, including every trial, so the published tables can be regenerated.
+mkdir -p "${SCRIPT_DIR}/results"
+if [[ ! "${RESULT_FILE}" -ef "${SCRIPT_DIR}/results/latest.json" ]]; then
+  cp "${RESULT_FILE}" "${SCRIPT_DIR}/results/latest.json"
+fi
+echo "Stage the report and its source from the repository root"
+echo "git add README.md benchmarks/BENCHMARKS.md benchmarks/results/latest.json"
