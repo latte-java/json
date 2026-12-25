@@ -14,11 +14,11 @@ The latest results are in [`BENCHMARKS.md`](BENCHMARKS.md).
 ## Quick Start
 
 ```bash
-# Full suite: publishes the current tree (latte int), verifies, runs all 72 benchmarks (~30-45 min plus
-# the cooldown before each library)
+# The standard run: publishes the current tree (latte int), verifies, runs all 72 benchmarks (~30-45 min plus the
+# cooldown before each library). Use it for results you publish or compare; see "Running on EC2" for the same run there.
 ./run-benchmarks.sh --cooldown
 
-# Full suite, then regenerate BENCHMARKS.md and the root README summary from it
+# The same, then regenerate BENCHMARKS.md and the root README summary
 ./run-benchmarks.sh --cooldown --update
 
 # Smoke test: one scenario, 1 fork, reuse the last build
@@ -130,7 +130,9 @@ Each run writes `results/YYYY-MM-DDTHH-MM-SSZ[-label].json` and copies it to `re
 }
 ```
 
-Publish results: `update-benchmarks.sh` rewrites the generated part of [`BENCHMARKS.md`](BENCHMARKS.md)
+### Publishing
+
+`update-benchmarks.sh` rewrites the generated part of [`BENCHMARKS.md`](BENCHMARKS.md)
 (a summary, then throughput and allocation tables per direction) and the summary table in the root
 `README.md`. It only touches the text between the `BENCHMARKS:START`/`END` and `README:PERFORMANCE:START`/`END`
 markers.
@@ -174,13 +176,14 @@ same `--scenarios`, or alternate short runs of each side, before trusting a few-
 ## Running on EC2
 
 `ec2/bench.sh` runs the suite on a bare metal EC2 instance made with OpenTofu, copies the results into `results/`,
-and removes the instance. It needs `tofu`, `ssh`, `jq`, `curl` and AWS credentials in the environment.
+and removes the instance. It needs `tofu`, `ssh`, `jq`, `curl` and AWS credentials in the environment
+(`AWS_PROFILE`, or `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`).
 
 ```bash
-# Create the instance, run the full suite on the HEAD commit, fetch the results, destroy the instance
+# The standard run: create the instance, run the full suite on the HEAD commit, fetch the results, destroy the instance
 ./ec2/bench.sh all
 
-# The same, with options passed on to run-benchmarks.sh
+# A short run that checks the whole path; don't publish it
 ./ec2/bench.sh all -- --libraries latte,jackson --scenarios jwt --quick
 
 # One step at a time
@@ -191,27 +194,33 @@ and removes the instance. It needs `tofu`, `ssh`, `jq`, `curl` and AWS credentia
 ./ec2/bench.sh down
 ```
 
-The run benchmarks the HEAD commit, sent as a git bundle, so commit tracked changes first; the commit does not
-have to be pushed. Results files are labelled `ec2-<instance-type>`. Every run gets `--cooldown`. If a step fails, the instance stays up for
-`./ec2/bench.sh ssh`, and it terminates itself 8 hours after boot. The region, instance type and lifetime limit
-are at the top of `ec2/main.tf`.
+This is the same run as `./run-benchmarks.sh --cooldown` locally: `bench.sh` adds `--cooldown` itself. Keep the options
+the same in both places so the results can be compared. Ops/sec from two different machines measures the hardware, so
+between a local and an EC2 run compare the `vs leader` and `vs latte` percentages. Use `compare-results.sh` for runs on
+the same kind of machine.
+
+The run uses the HEAD commit, sent as a git bundle, so commit tracked changes first; the commit does not have to be
+pushed. Results files are labelled `ec2-<instance-type>`. If a step fails, the instance stays up for
+`./ec2/bench.sh ssh`, and it terminates itself 8 hours after boot. The region, instance type and lifetime limit are at
+the top of `ec2/main.tf`. To publish the results, see [Publishing](#publishing).
 
 ## Cooldown
 
-Use `--cooldown` for every run you compare or publish. Libraries run one after another, and a machine slows
-down as it heats, so without a pause the run order favors the ones that go first. `run-benchmarks.sh` warns when a
-full run leaves it out, and the report says so.
+Use `--cooldown` for every run you compare or publish. Libraries run one after another, and a machine slows down as it
+heats, so without a pause the run order favors the ones that go first. `run-benchmarks.sh` warns when a full run leaves
+it out, and the report says so.
 
-On macOS on Apple Silicon, the script waits before each one until the hottest CPU die sensor is back within 2°C of
+On macOS on Apple Silicon, the script waits before each library until the hottest CPU die sensor is back within 2°C of
 its reading before the build, for up to 30 minutes. It reads the sensors with `thermal/cpu-temp.swift`, compiled on
 first use with `swiftc` from the Xcode Command Line Tools; no root is needed. If the sensors can't be read, the run
 stops before the build and says why. The starting temperatures are in the results file and in `BENCHMARKS.md`.
 
-On Linux the script doesn't read a temperature. It pauses 60 seconds before each one instead, on bare metal and
+On Linux the script doesn't read a temperature. It pauses 60 seconds before each library instead, on bare metal and
 virtual machines alike. The length is an estimate, not a measurement: virtual machines don't normally expose the
-host's sensors. `--cooldown-pause <seconds>` changes it, for example to see whether it affects the results. `ec2/bench.sh` always passes
-`--cooldown`, because everything it compares runs on one instance. The only runs that don't need it are ones that
-give each library a brand new instance.
+host's sensors. `--cooldown-pause <seconds>` changes it, for example to see whether it affects the results.
+
+`ec2/bench.sh` always passes `--cooldown`, because everything it compares runs on one instance. The only runs that
+don't need it are ones that give each library a brand new instance.
 
 `--include` runs a single JMH invocation, so it gets one cooldown at the start.
 
