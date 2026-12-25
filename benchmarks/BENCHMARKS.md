@@ -11,21 +11,34 @@ ops/sec depend on hardware, JVM and thermal state. Re-run on your own hardware b
 
 ## Summary
 
-Each library relative to latte (latte = 100 %), as the geometric mean across all scenarios. For ops/sec higher is better; for allocation lower is better.
+The geometric mean across all scenarios, ranked by ops/sec. The percentages compare ops/sec. For ops/sec higher is better; for bytes/op lower is better.
 
-| Library | Serialize ops/sec | Deserialize ops/sec | Serialize alloc | Deserialize alloc |
-|:--------|--:|--:|--:|--:|
-| latte | 100 % | 100 % | 100 % | 100 % |
-| jackson | 95 % | 64 % | 243 % | 137 % |
-| jackson3 | 99 % | 54 % | 243 % | 166 % |
-| gson | 50 % | 46 % | 714 % | 288 % |
-| dsl-json | 164 % | 118 % | 107 % | 62 % |
-| avaje-jsonb | 139 % | 115 % | 106 % | 62 % |
+### Serialize (object → byte[])
+
+| # | Library | ops/sec | bytes/op | vs leader | vs latte |
+|--:|:--------|--:|--:|--:|--:|
+| 1 | dsl-json | 111,519 | 4,368 | 100.0 % | 164.3 % |
+| 2 | avaje-jsonb | 94,299 | 4,322 | 84.6 % | 138.9 % |
+| 3 | latte | 67,875 | 4,090 | 60.9 % | 100.0 % |
+| 4 | jackson3 | 67,327 | 9,920 | 60.4 % | 99.2 % |
+| 5 | jackson | 64,174 | 9,954 | 57.5 % | 94.5 % |
+| 6 | gson | 33,645 | 29,196 | 30.2 % | 49.6 % |
+
+### Deserialize (byte[] → object)
+
+| # | Library | ops/sec | bytes/op | vs leader | vs latte |
+|--:|:--------|--:|--:|--:|--:|
+| 1 | dsl-json | 76,482 | 8,948 | 100.0 % | 118.2 % |
+| 2 | avaje-jsonb | 74,706 | 8,988 | 97.7 % | 115.5 % |
+| 3 | latte | 64,686 | 14,454 | 84.6 % | 100.0 % |
+| 4 | jackson | 41,288 | 19,807 | 54.0 % | 63.8 % |
+| 5 | jackson3 | 34,618 | 23,960 | 45.3 % | 53.5 % |
+| 6 | gson | 29,804 | 41,589 | 39.0 % | 46.1 % |
 
 Each scenario has its own table, ranked best first. **vs leader** compares with the highest throughput or lowest allocation. **vs latte** compares with latte.
 Each percentage is the row value divided by the reference value. For example, 125 % allocation means 25 % more bytes per operation.
 
-_This run’s original JSON is unavailable. The per-scenario percentages use the published rounded measurements._
+_This run’s original JSON is unavailable. The summary and the percentages are computed from the published rounded measurements._
 
 ## Serialize (object → byte[])
 
@@ -312,8 +325,8 @@ _This run’s original JSON is unavailable. The per-scenario percentages use the
 | OS | Ubuntu 24.04.5 LTS (aarch64) |
 | Java | openjdk version "25.0.5.1" 2026-11-17 LTS |
 | Versions | latte 0.5.3, jackson 2.23.1, jackson3 3.3.1, gson 2.15.0, dsl-json 2.1.0, avaje-jsonb 3.17, JMH 1.37 |
+| Settings | JMH `-prof gc` on top of the defaults in the benchmark classes |
 | Cooldown | off |
-| JMH args | `-prof gc` (on top of the @Fork/@Warmup/@Measurement defaults in the benchmark classes) |
 | Commit | 24dad8f |
 
 ### Benchmark command
@@ -325,5 +338,7 @@ cd benchmarks
 ./run-benchmarks.sh
 ./update-benchmarks.sh
 ```
+
+This run had no cooldown, so run order may have affected the results. Add `--cooldown` when you rerun it.
 
 <!-- BENCHMARKS:END -->

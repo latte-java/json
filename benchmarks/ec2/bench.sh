@@ -25,6 +25,9 @@
 #   ./bench.sh all -- --duration 2s
 #   ./bench.sh start -- --libraries latte,jackson --scenarios jwt --quick
 #
+# Every run gets --cooldown, because the servers or libraries share one instance and run one after another.
+# To try another pause: ./bench.sh all -- --cooldown-pause 10
+#
 # Needs: tofu, ssh, scp, ssh-keygen, git, jq, curl, and AWS credentials in the environment (AWS_PROFILE or
 # AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY).
 #
@@ -202,7 +205,7 @@ cmd_start() {
   # `cd ... &&`, the remote shell keeps a copy of itself waiting on it with the session's output still open, and ssh
   # does not return until the run ends. The label comes first so that a --label in "$@" wins.
   local args
-  args="$(printf '%q ' "${commit}" --label "${label}" "$@")"
+  args="$(printf '%q ' "${commit}" --label "${label}" --cooldown "$@")"
   remote "nohup setsid bash ~/bench/remote-run.sh ${args} >~/bench/run.log 2>&1 </dev/null &"
   echo "Started. Follow it with [$0 wait]."
 }
