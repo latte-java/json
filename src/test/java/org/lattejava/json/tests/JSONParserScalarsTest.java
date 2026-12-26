@@ -106,6 +106,26 @@ public class JSONParserScalarsTest {
   }
 
   @Test
+  public void keyWordReadsTheSameBytesAnywhereInTheInput() {
+    // Use case: A key's bytes read as the same word, first byte lowest and nothing past its length, whether the
+    // key sits mid-input or within a word of the end.
+    byte[] src = new byte[24];
+    for (int i = 0; i < src.length; i++) {
+      src[i] = (byte) (0x91 + i * 7);
+    }
+
+    for (int offset = 0; offset < src.length; offset++) {
+      for (int length = 1; length <= Math.min(8, src.length - offset); length++) {
+        long expected = 0;
+        for (int i = 0; i < length; i++) {
+          expected |= (src[offset + i] & 0xFFL) << (8 * i);
+        }
+        assertEquals(JSONParser.keyWord(src, offset, length), expected, "offset [" + offset + "] length [" + length + "]");
+      }
+    }
+  }
+
+  @Test
   public void numberWithExponentBecomesBigDecimal() {
     // Use case: A number with an exponent is delivered as a big decimal.
     var r = new RecorderObserver();

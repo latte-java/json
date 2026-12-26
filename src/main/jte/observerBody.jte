@@ -3,23 +3,8 @@
 @param CompanionView view
 !{var comps = view.typedComponents();}
 !{int discField = comps.size();}
-@for(int i = 0; i < comps.size(); i++)
-@if(comps.get(i).deserialize())
-  private static final byte[] KEY_${comps.get(i).name()} = "${comps.get(i).wireKey()}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-@endif
-@endfor
-@if(!view.discriminatorKey().isEmpty())
-  private static final byte[] KEY_DISCRIMINATOR = "${view.discriminatorKey()}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-@endif
   @Override public int field(byte[] src, int offset, int length) {
-@for(int i = 0; i < comps.size(); i++)
-@if(comps.get(i).deserialize())
-    if (length == KEY_${comps.get(i).name()}.length && java.util.Arrays.equals(src, offset, offset + length, KEY_${comps.get(i).name()}, 0, length)) return ${i};
-@endif
-@endfor
-@if(!view.discriminatorKey().isEmpty())
-    if (length == KEY_DISCRIMINATOR.length && java.util.Arrays.equals(src, offset, offset + length, KEY_DISCRIMINATOR, 0, length)) return ${discField};
-@endif
+    ${view.fieldMatcher()}
     return -1;
   }
   @Override public int fieldOf(String key) {

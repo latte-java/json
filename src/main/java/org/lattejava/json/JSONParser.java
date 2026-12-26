@@ -59,6 +59,23 @@ public final class JSONParser {
   }
 
   /**
+   * Reads {@code length} bytes of a key, from one to eight, as a long with the first byte lowest. Generated
+   * companions compare the result with a constant to match a key without a call per candidate.
+   */
+  public static long keyWord(byte[] src, int offset, int length) {
+    if (offset + 8 <= src.length) {
+      return (long) LONGS.get(src, offset) & (-1L >>> (64 - (length << 3)));
+    }
+
+    // Within eight bytes of the end of the input a full word would read past it.
+    long word = 0;
+    for (int i = 0; i < length; i++) {
+      word |= (src[offset + i] & 0xFFL) << (i << 3);
+    }
+    return word;
+  }
+
+  /**
    * Grows the decode scratch to {@code size}. A buffer past the retain limit serves this string only, so one
    * oversized document does not hold its memory for the life of the thread.
    */
@@ -513,6 +530,11 @@ public final class JSONParser {
       boolean escaped = false;
       while (keyEnd < len) {
         int b = src[keyEnd] & 0xFF;
+        // Lowercase letters, the bulk of any key, are past every byte the checks below look for.
+        if (b > '\\') {
+          keyEnd++;
+          continue;
+        }
         if (b == '"') break;
         if (b == '\\') { escaped = true; break; }
         if (b < 0x20) {
@@ -1274,6 +1296,11 @@ public final class JSONParser {
   }
 
   private void skipWhitespace() {
+    // No byte above a space is whitespace, so one comparison settles compact input.
+    if (pos < len && (src[pos] & 0xFF) > ' ') {
+      return;
+    }
+
     while (pos < len && isWhitespace(src[pos])) {
       pos++;
     }
