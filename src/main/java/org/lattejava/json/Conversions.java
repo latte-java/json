@@ -120,7 +120,17 @@ public final class Conversions {
     }
   }
 
+  /**
+   * Reads an ISO-8601 instant. The form {@code Instant.toString()} writes, {@code 2026-05-16T10:15:30Z} with an
+   * optional fraction of one to nine digits, is read directly; anything else goes to {@code Instant.parse}, which
+   * decides whether it is valid, so both accept the same values and return the same result.
+   */
   public static Instant toInstant(String value) {
+    Instant instant = parseUTCInstant(value);
+    if (instant != null) {
+      return instant;
+    }
+
     try {
       return Instant.parse(value);
     } catch (DateTimeException e) {
@@ -184,5 +194,78 @@ public final class Conversions {
     } catch (DateTimeException e) {
       throw new JSONProcessingException("Value [" + display(value) + "] is not a valid ZonedDateTime", e);
     }
+  }
+
+  /** Reads the digits in {@code [start, end)} as a number, or returns -1 if any character is not a digit. */
+  private static int digits(String value, int start, int end) {
+    int result = 0;
+    for (int i = start; i < end; i++) {
+      int digit = value.charAt(i) - '0';
+      if (digit < 0 || digit > 9) {
+        return -1;
+      }
+      result = result * 10 + digit;
+    }
+    return result;
+  }
+
+  /**
+   * Reads {@code yyyy-MM-ddTHH:mm:ss[.fraction]Z} with a four-digit year, or returns {@code null} for any other form
+   * or any field out of range, leaving those to {@code Instant.parse}.
+   */
+  private static Instant parseUTCInstant(String value) {
+    int length = value.length();
+    if (length < 20 || length > 30 || value.charAt(4) != '-' || value.charAt(7) != '-' || value.charAt(10) != 'T' ||
+        value.charAt(13) != ':' || value.charAt(16) != ':' || value.charAt(length - 1) != 'Z') {
+      return null;
+    }
+
+    int year = digits(value, 0, 4);
+    int month = digits(value, 5, 7);
+    int day = digits(value, 8, 10);
+    int hour = digits(value, 11, 13);
+    int minute = digits(value, 14, 16);
+    int second = digits(value, 17, 19);
+    if ((year | month | day | hour | minute | second) < 0 || month < 1 || month > 12 || day < 1 || hour > 23 ||
+        minute > 59 || second > 59) {
+      return null;
+    }
+
+    boolean leapYear = (year & 3) == 0 && (year % 100 != 0 || year % 400 == 0);
+    if (day > 28) {
+      int daysInMonth = switch (month) {
+        case 2 -> leapYear ? 29 : 28;
+        case 4, 6, 9, 11 -> 30;
+        default -> 31;
+      };
+      if (day > daysInMonth) {
+        return null;
+      }
+    }
+
+    int nanos = 0;
+    if (length > 20) {
+      // A fraction is a dot and one to nine digits, padded on the right to nanoseconds.
+      if (value.charAt(19) != '.' || length == 21) {
+        return null;
+      }
+
+      nanos = digits(value, 20, length - 1);
+      if (nanos < 0) {
+        return null;
+      }
+      for (int i = length - 21; i < 9; i++) {
+        nanos *= 10;
+      }
+    }
+
+    // Days since 1970-01-01, by the same arithmetic as LocalDate.toEpochDay for a year of zero or more.
+    long days = 365L * year + (year + 3) / 4 - (year + 99) / 100 + (year + 399) / 400 + (367 * month - 362) / 12 + day - 1;
+    if (month > 2) {
+      days -= leapYear ? 1 : 2;
+    }
+    days -= 719528;
+
+    return Instant.ofEpochSecond(days * 86400 + hour * 3600 + minute * 60 + second, nanos);
   }
 }

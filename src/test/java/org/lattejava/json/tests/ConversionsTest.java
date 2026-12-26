@@ -56,6 +56,73 @@ public class ConversionsTest {
     assertEquals(Conversions.toPeriod("P1Y2M3D"), Period.parse("P1Y2M3D"));
   }
 
+  @Test
+  public void toInstantMatchesInstantParseAcrossTheCalendar() {
+    // Use case: The text of any instant in the four-digit years, with and without a fraction, reads back to the same
+    // instant that the JDK parser returns.
+    long first = Instant.parse("0000-01-01T00:00:00Z").getEpochSecond();
+    long last = Instant.parse("9999-12-31T23:59:59Z").getEpochSecond();
+    Random random = new Random(42);
+    int[] nanos = {0, 1, 120_000_000, 123_456_789, 999_999_999, 500_000_000, 1_000};
+    for (int i = 0; i < 200_000; i++) {
+      Instant instant = Instant.ofEpochSecond(random.nextLong(first, last + 1), nanos[i % nanos.length]);
+      String text = instant.toString();
+      assertEquals(Conversions.toInstant(text), instant, text);
+    }
+
+    // Every day of a leap year, a common year, a century year and a four-century year.
+    for (int year : new int[]{2024, 2026, 1900, 2000}) {
+      for (LocalDate date = LocalDate.of(year, 1, 1); date.getYear() == year; date = date.plusDays(1)) {
+        String text = date + "T23:59:59Z";
+        assertEquals(Conversions.toInstant(text), Instant.parse(text), text);
+      }
+    }
+  }
+
+  @Test(dataProvider = "instantTexts")
+  public void toInstantAgreesWithInstantParse(String text) {
+    // Use case: For every form, valid or not, reading an instant returns what the JDK parser returns, or is rejected
+    // with the library's exception when the JDK parser rejects it.
+    Instant expected;
+    try {
+      expected = Instant.parse(text);
+    } catch (DateTimeException e) {
+      var thrown = expectThrows(JSONProcessingException.class, () -> Conversions.toInstant(text));
+      assertEquals(thrown.getMessage(), "Value [" + text + "] is not a valid Instant");
+      assertTrue(thrown.getCause() instanceof DateTimeException, String.valueOf(thrown.getCause()));
+      return;
+    }
+
+    assertEquals(Conversions.toInstant(text), expected);
+  }
+
+  /** Instant texts at the edges of the directly read form, and forms left to the JDK parser. */
+  @DataProvider
+  public Object[][] instantTexts() {
+    return new Object[][]{
+        // Limits of each field.
+        {"0000-01-01T00:00:00Z"}, {"9999-12-31T23:59:59Z"}, {"1970-01-01T00:00:00Z"}, {"1969-12-31T23:59:59Z"},
+        {"2026-01-31T00:00:00Z"}, {"2026-04-30T00:00:00Z"}, {"2024-02-29T00:00:00Z"}, {"2000-02-29T12:00:00Z"},
+        // One past the limit of each field.
+        {"2026-00-10T00:00:00Z"}, {"2026-13-10T00:00:00Z"}, {"2026-01-00T00:00:00Z"}, {"2026-01-32T00:00:00Z"},
+        {"2026-04-31T00:00:00Z"}, {"2026-02-29T00:00:00Z"}, {"1900-02-29T00:00:00Z"}, {"2024-02-30T00:00:00Z"},
+        {"2026-01-01T24:00:00Z"}, {"2026-01-01T25:00:00Z"}, {"2026-01-01T00:60:00Z"}, {"2026-01-01T00:00:60Z"},
+        {"2026-12-31T23:59:60Z"}, {"2026-01-01T00:00:61Z"},
+        // Fractions.
+        {"2026-05-16T10:15:30.1Z"}, {"2026-05-16T10:15:30.12Z"}, {"2026-05-16T10:15:30.123Z"},
+        {"2026-05-16T10:15:30.000001Z"}, {"2026-05-16T10:15:30.123456789Z"}, {"2026-05-16T10:15:30.000000000Z"},
+        {"2026-05-16T10:15:30.Z"}, {"2026-05-16T10:15:30.1234567890Z"}, {"2026-05-16T10:15:30,5Z"},
+        {"2026-05-16T10:15:30.12a4Z"}, {"2026-05-16T10:15:30:123Z"},
+        // Other forms.
+        {"2026-05-16T10:15:30+01:00"}, {"2026-05-16T10:15:30-08:00"}, {"2026-05-16T10:15:30.5+01:00"},
+        {"2026-05-16T10:15:30z"}, {"2026-05-16t10:15:30Z"}, {"2026-05-16 10:15:30Z"}, {"2026-05-16T10:15Z"},
+        {"2026-05-16T10:15:30"}, {"2026-05-16"}, {"+10000-01-01T00:00:00Z"}, {"-0001-01-01T00:00:00Z"},
+        {"12026-05-16T10:15:30Z"}, {"2026-5-16T10:15:30Z"}, {"2026-05-16T1:15:30Z"}, {"2026/05/16T10:15:30Z"},
+        {"2026-05-16T10.15.30Z"}, {"2O26-05-16T10:15:30Z"}, {"2026-05-1６T10:15:30Z"}, {"-026-05-16T10:15:30Z"},
+        {"2026-05-16T10:15:-1Z"}, {"2026-05-16T10:15:30ZZ"}, {" 2026-05-16T10:15:30Z"}, {""}, {"Z"}
+    };
+  }
+
   @Test(dataProvider = "timeParsers")
   public void timeParserInvalidWraps(String type, Function<String, Object> parser) {
     // Use case: Each java.time parser wraps a malformed value in the library's exception, naming the value and the
