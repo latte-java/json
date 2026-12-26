@@ -3,6 +3,7 @@
 @param CompanionView view
 !{var comps = view.typedComponents();}
 !{int discField = comps.size();}
+!{boolean hasDouble = comps.stream().anyMatch(c -> c.deserialize() && c.type().isNumeric() && (c.type().name().equals("double") || c.type().name().equals("java.lang.Double")));}
   @Override public int field(byte[] src, int offset, int length) {
     ${view.fieldMatcher()}
     return -1;
@@ -99,6 +100,28 @@
       @template.defaultArmInt(view = view, shape = "number")
     }
   }
+@if(hasDouble)
+  @Override public boolean decimalAsDouble(int field) {
+    return switch (field) {
+@for(int i = 0; i < comps.size(); i++)
+@if(comps.get(i).deserialize() && comps.get(i).type().isNumeric() && (comps.get(i).type().name().equals("double") || comps.get(i).type().name().equals("java.lang.Double")))
+      case ${i} -> true;
+@endif
+@endfor
+      default -> false;
+    };
+  }
+  @Override public void floating(int field, double value) {
+    switch (field) {
+@for(int i = 0; i < comps.size(); i++)
+@if(comps.get(i).deserialize() && comps.get(i).type().isNumeric() && (comps.get(i).type().name().equals("double") || comps.get(i).type().name().equals("java.lang.Double")))
+      case ${i} -> this.${comps.get(i).name()} = value;
+@endif
+@endfor
+      @template.defaultArmInt(view = view, shape = "number")
+    }
+  }
+@endif
   @Override public void bool(int field, boolean value) {
     switch (field) {
 @for(int i = 0; i < comps.size(); i++)

@@ -25,6 +25,7 @@ import module java.base;
  */
 public final class JSONParser {
   private static final ThreadLocal<char[]> CHAR_SCRATCH = ThreadLocal.withInitial(() -> new char[512]);
+  private static final long COMPACT_LIMIT = 100_000_000_000_000_000L;
   private static final VarHandle LONGS =
       MethodHandles.byteArrayViewVarHandle(long[].class, ByteOrder.LITTLE_ENDIAN);
   private static final int NUMBER_BIG_INTEGER = 1;
@@ -38,9 +39,12 @@ public final class JSONParser {
   private final int maxNestingDepth;
   private final int maxNumberLength;
   private final int maxObjectMembers;
+  private boolean numberCompact;
   private int numberEnd;
   private long numberLong;
+  private int numberScale;
   private int numberStart;
+  private long numberUnscaled;
   private int pos;
   private byte[] src;
 
@@ -407,6 +411,8 @@ public final class JSONParser {
     boolean hasDecimal = false;
     boolean hasExponent = false;
     boolean negative = false;
+    boolean compact;
+    int scale = 0;
     long value = 0;
 
     if (src[pos] == '-') {
@@ -434,15 +440,29 @@ public final class JSONParser {
       hasDecimal = true;
       pos++;
       int fracStart = pos;
+      compact = digitCount <= 18;
       while (pos < len && src[pos] >= '0' && src[pos] <= '9') {
+        // Below the limit one more digit always fits a long, which admits 18 significant digits.
+        if (value < COMPACT_LIMIT) {
+          value = value * 10 + (src[pos] - '0');
+        } else {
+          compact = false;
+        }
         pos++; digitCount++;
       }
       if (pos == fracStart) throw error("Number has [.] with no fractional digits");
+      scale = pos - fracStart;
+    } else {
+      compact = digitCount <= 18;
     }
     if (pos < len && (src[pos] == 'e' || src[pos] == 'E')) {
       hasExponent = true;
       pos++;
-      if (pos < len && (src[pos] == '+' || src[pos] == '-')) pos++;
+      boolean negativeExponent = false;
+      if (pos < len && (src[pos] == '+' || src[pos] == '-')) {
+        negativeExponent = src[pos] == '-';
+        pos++;
+      }
       int expStart = pos;
       int exponent = 0;
       while (pos < len && src[pos] >= '0' && src[pos] <= '9') {
@@ -458,6 +478,9 @@ public final class JSONParser {
       if (exponent > maxNumberLength) {
         throw error("Number exponent exceeds maxNumberLength [" + maxNumberLength + "]");
       }
+      // A saturated exponent is no longer the number's exponent.
+      compact &= exponent < 100_000_000;
+      scale += negativeExponent ? exponent : -exponent;
     }
 
     // Once for the whole token, not per digit: the allocation this cap bounds is the BigInteger/BigDecimal built
@@ -469,6 +492,9 @@ public final class JSONParser {
     numberStart = start;
     numberEnd = pos;
     if (hasDecimal || hasExponent) {
+      numberCompact = compact;
+      numberScale = scale;
+      numberUnscaled = negative ? -value : value;
       return NUMBER_DECIMAL;
     }
     if (digitCount <= 18) {
@@ -479,6 +505,12 @@ public final class JSONParser {
   }
 
   private BigDecimal numberBigDecimal() {
+    // The digits were accumulated during the scan, so the common short number needs no String. The result equals
+    // what the constructor below builds from the same text, scale included.
+    if (numberCompact) {
+      return BigDecimal.valueOf(numberUnscaled, numberScale);
+    }
+
     String text = new String(src, numberStart, numberEnd - numberStart, StandardCharsets.ISO_8859_1);
     try {
       return new BigDecimal(text);
@@ -852,7 +884,17 @@ public final class JSONParser {
           switch (parseNumberValue()) {
             case NUMBER_LONG -> target.integer(field, numberLong);
             case NUMBER_BIG_INTEGER -> target.bigInteger(field, numberBigInteger());
-            default -> target.decimal(field, numberBigDecimal());
+            default -> {
+              // A double member takes the value straight from the scanned digits when that is exact; anything
+              // else goes through the BigDecimal, which also carries the range check and its message.
+              double value = numberCompact && target.decimalAsDouble(field)
+                  ? Numbers.toDouble(numberUnscaled, numberScale) : Double.NaN;
+              if (Double.isNaN(value)) {
+                target.decimal(field, numberBigDecimal());
+              } else {
+                target.floating(field, value);
+              }
+            }
           }
         } else {
           throw error("Unexpected character [" + (char) (c & 0xFF) + "]");

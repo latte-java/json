@@ -59,6 +59,15 @@ public non-sealed interface JSONObserver<T> extends JSONObjectHandler {
   }
 
   /**
+   * Whether the typed member {@code field} is a {@code double}. The parser then delivers a number with a fraction
+   * or an exponent through {@link #floating(int, double)} when it can convert the digits itself, and through
+   * {@link #decimal(int, BigDecimal)} otherwise.
+   */
+  default boolean decimalAsDouble(int field) {
+    return false;
+  }
+
+  /**
    * Whether the parser should materialize unknown keys and deliver their values through the String-keyed
    * callbacks ({@code true}), or skip the value without allocating ({@code false}). Defaults to
    * {@code true} so arbitrary implementations receive every key; generated lenient observers override to
@@ -90,6 +99,11 @@ public non-sealed interface JSONObserver<T> extends JSONObjectHandler {
    */
   default boolean hasUnknownKey(String key) {
     return false;
+  }
+
+  /** Receives the number for a member that answered {@code true} from {@link #decimalAsDouble(int)}. */
+  default void floating(int field, double value) {
+    throw new JSONProcessingException("Unexpected typed dispatch for field [" + field + "]");
   }
 
   void integer(String key, long value);

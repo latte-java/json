@@ -105,6 +105,28 @@ public class JSONParserScalarsTest {
     assertEquals(r.map.get("d"), new BigDecimal("12.5"));
   }
 
+  @DataProvider
+  public Object[][] decimalTexts() {
+    return new Object[][]{
+        {"0.0"}, {"-0.0"}, {"0.0000"}, {"12.50"}, {"-12.5"}, {"1e3"}, {"1E+3"}, {"-1e-3"}, {"1.5e-7"}, {"0e5"},
+        {"0.001e2"}, {"1.0e-999"}, {"1e1000"}, {"0.0010030090270812437"}, {"0.00000000000000000001"},
+        {"1234567890.12345678"}, {"12345678901234567.8"}, {"99999999999999999.9"}, {"123456789012345678.0"},
+        {"999999999999999999.9"}, {"0.1234567890123456789"}, {"1234567890123456789.5e-3"},
+        {"123456789012345678901234567890.123"}
+    };
+  }
+
+  @Test(dataProvider = "decimalTexts")
+  public void numberWithFractionOrExponentKeepsItsExactValueAndScale(String text) {
+    // Use case: A decimal of any length is delivered as the value and scale its text spells out.
+    var r = new RecorderObserver();
+    parse("""
+        {
+          "d": {{number}}
+        }""".replace("{{number}}", text), r);
+    assertEquals(r.map.get("d"), new BigDecimal(text));
+  }
+
   @Test
   public void keyWordReadsTheSameBytesAnywhereInTheInput() {
     // Use case: A key's bytes read as the same word, first byte lowest and nothing past its length, whether the

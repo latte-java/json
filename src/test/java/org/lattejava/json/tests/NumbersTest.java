@@ -154,4 +154,94 @@ public class NumbersTest {
     var e = expectThrows(JSONProcessingException.class, () -> Numbers.toBigIntegerExact(new BigDecimal("42.5")));
     assertEquals(e.getMessage(), "Value [42.5] is not an integer for [BigInteger]");
   }
+
+  @DataProvider
+  public Object[][] undecidedDoubles() {
+    return new Object[][]{
+        {1L, 320},
+        {49L, 325},
+        {-1L, 400},
+        {1L, -309},
+        {18L, -307},
+        {1L, -400}
+    };
+  }
+
+  @Test(dataProvider = "undecidedDoubles")
+  public void toDoubleDeclinesSubnormalAndOutOfRangeValues(long unscaled, int scale) {
+    // Use case: A value whose double is subnormal, zero by underflow or infinite is left to the slower conversion.
+    assertTrue(Double.isNaN(Numbers.toDouble(unscaled, scale)));
+  }
+
+  @Test
+  public void toDoubleMatchesBigDecimalForDecimalsOfEveryLength() {
+    // Use case: Any unscaled value and scale converts to the same double BigDecimal produces, or is declined.
+    Random random = new Random(20261226L);
+    int converted = 0;
+    int total = 1_000_000;
+    for (int i = 0; i < total; i++) {
+      long bound = (long) Math.pow(10, 1 + random.nextInt(18));
+      long unscaled = random.nextLong(bound) * (random.nextBoolean() ? 1 : -1);
+      int scale = random.nextInt(-330, 361);
+      if (assertToDouble(unscaled, scale)) {
+        converted++;
+      }
+    }
+
+    // Only the far ends of the exponent range are declined.
+    assertTrue(converted > total * 0.8, "converted [" + converted + "]");
+  }
+
+  @Test
+  public void toDoubleReadsBackTheTextOfADouble() {
+    // Use case: The shortest text of a double converts back to that same double.
+    Random random = new Random(20261227L);
+    for (int i = 0; i < 1_000_000; i++) {
+      double expected = Double.longBitsToDouble(random.nextLong());
+      BigDecimal decimal = Double.isFinite(expected) ? new BigDecimal(Double.toString(expected)) : null;
+      if (decimal == null || decimal.precision() > 18 || Math.abs(expected) < Double.MIN_NORMAL) {
+        continue;
+      }
+
+      double actual = Numbers.toDouble(decimal.unscaledValue().longValueExact(), decimal.scale());
+      assertEquals(Double.doubleToRawLongBits(actual), Double.doubleToRawLongBits(expected), decimal.toString());
+    }
+  }
+
+  @Test
+  public void toDoubleRoundsHalfwayValuesToEven() {
+    // Use case: A value exactly between two doubles rounds to the even one, whatever scale it is written with.
+    Random random = new Random(20261228L);
+    for (int i = 0; i < 200_000; i++) {
+      // Above 2^53 doubles are two apart, so every odd integer is halfway; above 2^54 they are four apart.
+      long odd = (1L << 53) + random.nextLong(1L << 53) | 1L;
+      long twoModFour = ((1L << 54) + random.nextLong(1L << 54) & ~3L) | 2L;
+      assertTrue(assertToDouble(odd, 0));
+      assertTrue(assertToDouble(twoModFour, 0));
+      assertTrue(assertToDouble(odd * 10, 1));
+      assertTrue(assertToDouble(-odd, -3));
+      assertTrue(assertToDouble(odd, 25));
+    }
+  }
+
+  @Test
+  public void toDoubleTreatsZeroAsUnsigned() {
+    // Use case: A zero converts to positive zero at any scale, since a decimal carries no sign for it.
+    assertEquals(Double.doubleToRawLongBits(Numbers.toDouble(0L, 0)), 0L);
+    assertEquals(Double.doubleToRawLongBits(Numbers.toDouble(0L, 400)), 0L);
+    assertEquals(Double.doubleToRawLongBits(Numbers.toDouble(0L, -400)), 0L);
+  }
+
+  /** Checks one conversion against BigDecimal and reports whether it was converted or declined. */
+  private static boolean assertToDouble(long unscaled, int scale) {
+    double actual = Numbers.toDouble(unscaled, scale);
+    if (Double.isNaN(actual)) {
+      return false;
+    }
+
+    double expected = BigDecimal.valueOf(unscaled, scale).doubleValue();
+    assertEquals(Double.doubleToRawLongBits(actual), Double.doubleToRawLongBits(expected),
+        "unscaled [" + unscaled + "] scale [" + scale + "]");
+    return true;
+  }
 }
