@@ -175,6 +175,17 @@ public final class JSONParser {
     while (p < len) {
       int runStart = p;
       int b = 0;
+
+      // Eight bytes per step, up to the first quote, backslash or control byte.
+      while (p + 8 <= len) {
+        long stop = stopBits((long) LONGS.get(src, p));
+        if (stop != 0) {
+          p += Long.numberOfTrailingZeros(stop) >>> 3;
+          break;
+        }
+        p += 8;
+      }
+
       while (p < len) {
         b = src[p] & 0xFF;
         if (b == '"' || b == '\\' || b < 0x20) {
@@ -552,9 +563,13 @@ public final class JSONParser {
     Set<String> seenKeys = null;
     int memberCount = 0;
     while (true) {
-      skipWhitespace();
+      // Compact input has the key's quote right here, so the whitespace loop is only entered on a miss. The same goes
+      // for the colon and the comma below.
       if (pos >= len || src[pos] != '"') {
-        throw error("Expected string key");
+        skipWhitespace();
+        if (pos >= len || src[pos] != '"') {
+          throw error("Expected string key");
+        }
       }
       // Scan the raw key. Escape-free keys (the overwhelmingly common case) match without allocating.
       int keyStart = pos + 1;
@@ -581,6 +596,7 @@ public final class JSONParser {
       }
 
       int field;
+      boolean span = false;
       String key = null;
       if (escaped) {
         pos = keyStart;
@@ -589,10 +605,19 @@ public final class JSONParser {
       } else {
         pos = keyEnd + 1;
         field = target.field(src, keyStart, keyEnd - keyStart);
+        if (field >= JSONObserver.STRING_SPAN) {
+          // The member wants a string value as bytes. The flag rides on the key match, so asking costs no call.
+          span = true;
+          field -= JSONObserver.STRING_SPAN;
+        }
       }
 
-      skipWhitespace();
-      expect(':');
+      if (pos < len && src[pos] == ':') {
+        pos++;
+      } else {
+        skipWhitespace();
+        expect(':');
+      }
 
       // Every member counts, claimed or not: unknown keys are the attacker-controlled part of the document.
       memberCount++;
@@ -643,7 +668,7 @@ public final class JSONParser {
         skipWhitespace();
         skipValue(depth);
       } else if (field >= 0) {
-        parseValueTyped(target, field, depth);
+        parseValueTyped(target, field, depth, span);
       } else if (dispatchUnknown) {
         if (key == null) {
           key = stringFrom(keyStart, keyEnd);
@@ -652,6 +677,11 @@ public final class JSONParser {
       } else {
         skipWhitespace();
         skipValue(depth);
+      }
+
+      if (pos < len && src[pos] == ',') {
+        pos++;
+        continue;
       }
 
       skipWhitespace();
@@ -731,6 +761,42 @@ public final class JSONParser {
   }
 
   /**
+   * Delivers the string value at the cursor to the observer as bytes, if it is plain ASCII with no escapes. Returns
+   * {@code false} with the cursor unmoved for any other value, including a malformed one, which leaves it to
+   * {@link #parseString()}.
+   */
+  private boolean parseStringSpan(JSONObserver<?> target, int field) {
+    int start = pos + 1;
+    int p = start;
+
+    // Eight bytes per step, up to the first byte that ends the value or rules it out.
+    while (p + 8 <= len) {
+      long word = (long) LONGS.get(src, p);
+      long stop = stopBits(word) | (word & 0x8080808080808080L);
+      if (stop != 0) {
+        p += Long.numberOfTrailingZeros(stop) >>> 3;
+        break;
+      }
+      p += 8;
+    }
+
+    for (; p < len; p++) {
+      // The byte is read signed, so anything outside ASCII is also below the space.
+      byte b = src[p];
+      if (b == '"') {
+        pos = p + 1;
+        target.stringSpan(field, src, start, p);
+        return true;
+      }
+      if (b == '\\' || b < 0x20) {
+        return false;
+      }
+    }
+
+    return false;
+  }
+
+  /**
    * Decodes a non-ASCII, escape-free slice into the reused char scratch and builds the String in one
    * exact-size step. Malformed sequences are replaced with U+FFFD using the JDK decoder's
    * maximal-subpart rules (overlong forms and encoded surrogates rejected), matching what
@@ -752,6 +818,25 @@ public final class JSONParser {
       if (b < 0x80) {
         out[n++] = (char) b;
         p++;
+
+        // The rest of an ASCII run is widened eight bytes per step.
+        while (p + 8 <= end) {
+          long word = (long) LONGS.get(src, p);
+          if ((word & 0x8080808080808080L) != 0) {
+            break;
+          }
+
+          out[n] = (char) (word & 0xFF);
+          out[n + 1] = (char) ((word >>> 8) & 0xFF);
+          out[n + 2] = (char) ((word >>> 16) & 0xFF);
+          out[n + 3] = (char) ((word >>> 24) & 0xFF);
+          out[n + 4] = (char) ((word >>> 32) & 0xFF);
+          out[n + 5] = (char) ((word >>> 40) & 0xFF);
+          out[n + 6] = (char) ((word >>> 48) & 0xFF);
+          out[n + 7] = (char) (word >>> 56);
+          n += 8;
+          p += 8;
+        }
       } else if (b < 0xC2) {
         out[n++] = '�';
         p++;
@@ -851,13 +936,17 @@ public final class JSONParser {
     }
   }
 
-  private <T> void parseValueTyped(JSONObserver<T> target, int field, int depth) {
+  private <T> void parseValueTyped(JSONObserver<T> target, int field, int depth, boolean span) {
     skipWhitespace();
     if (pos >= len) throw error("Unexpected end of input");
 
     byte c = src[pos];
     switch (c) {
-      case '"' -> target.string(field, parseString());
+      case '"' -> {
+        if (!span || !parseStringSpan(target, field)) {
+          target.string(field, parseString());
+        }
+      }
       case 't' -> { parseLiteral("true"); target.bool(field, true); }
       case 'f' -> { parseLiteral("false"); target.bool(field, false); }
       case 'n' -> { parseLiteral("null"); target.nullValue(field); }

@@ -50,14 +50,14 @@ public final class CompanionView {
     this.builderFactory = builderFactory;
   }
 
-  private static void addKeyMatch(Map<Integer, List<String>> byLength, String key, int field) {
+  private static void addKeyMatch(Map<Integer, List<String>> byLength, String key, int field, boolean span) {
     byte[] bytes = key.getBytes(StandardCharsets.UTF_8);
     StringBuilder match = new StringBuilder("if (head == ").append(keyWord(bytes, 0));
     for (int start = 8; start < bytes.length; start += 8) {
       match.append(" && JSONParser.keyWord(src, offset + ").append(start).append(", ")
            .append(Math.min(8, bytes.length - start)).append(") == ").append(keyWord(bytes, start));
     }
-    match.append(") return ").append(field).append(";\n");
+    match.append(") return ").append(span ? "JSONObserver.STRING_SPAN + " : "").append(field).append(";\n");
     byLength.computeIfAbsent(bytes.length, _ -> new ArrayList<>()).add(match.toString());
   }
 
@@ -135,6 +135,27 @@ public final class CompanionView {
     return internalPackage;
   }
 
+  /**
+   * Whether a member is always written before {@code component} in the same object, so its key can carry the comma.
+   * That holds after the discriminator, after any primitive member, and after any member at all when nulls are
+   * written.
+   *
+   * @param component A serialized member of this type.
+   * @return Whether the member can never be the first one written.
+   */
+  public boolean keyFollows(Component component) {
+    boolean written = !discriminatorKey.isEmpty();
+    for (Component c : typedComponents()) {
+      if (c == component) {
+        return written;
+      }
+      if (c.serialize()) {
+        written |= !omitNulls || c.type().isPrimitive();
+      }
+    }
+    return written;
+  }
+
   public boolean omitNulls() {
     return omitNulls;
   }
@@ -175,11 +196,11 @@ public final class CompanionView {
     List<Component> typed = typedComponents();
     for (int i = 0; i < typed.size(); i++) {
       if (typed.get(i).deserialize()) {
-        addKeyMatch(byLength, typed.get(i).wireKey(), i);
+        addKeyMatch(byLength, typed.get(i).wireKey(), i, typed.get(i).isStringSpan());
       }
     }
     if (!discriminatorKey.isEmpty()) {
-      addKeyMatch(byLength, discriminatorKey, typed.size());
+      addKeyMatch(byLength, discriminatorKey, typed.size(), false);
     }
     if (byLength.isEmpty()) {
       return "";

@@ -139,6 +139,31 @@ public class JSONWriterTest {
   }
 
   @Test
+  public void encodedKeyForAFollowingMemberCarriesItsComma() {
+    // Use case: A key encoded for a member that is never first starts with the comma, and writes the same document
+    // as a plain key in both the compact and the indented form.
+    assertEquals(new String(JSONWriter.encodeKey("name", true), StandardCharsets.UTF_8), """
+        ,"name":""");
+    assertEquals(new String(JSONWriter.encodeKey("name", false), StandardCharsets.UTF_8), """
+        "name":""");
+
+    for (boolean pretty : new boolean[]{false, true}) {
+      // Write the document with plain keys.
+      JSONWriter plain = JSONWriter.acquire(true, pretty);
+      plain.beginObject().integer("a", 1L).key("b").beginObject().integer("c", 2L).string("d", "x").endObject()
+           .string("e", "y").endObject();
+      String expected = plain.finishString();
+
+      // Write it again with every member after the first of its object carrying its comma.
+      JSONWriter encoded = JSONWriter.acquire(true, pretty);
+      encoded.beginObject().integer(JSONWriter.encodeKey("a"), 1L).key(JSONWriter.encodeKey("b", true)).beginObject()
+             .integer(JSONWriter.encodeKey("c"), 2L).string(JSONWriter.encodeKey("d", true), "x").endObject()
+             .string(JSONWriter.encodeKey("e", true), "y").endObject();
+      assertEquals(encoded.finishString(), expected);
+    }
+  }
+
+  @Test
   public void encodedKeyNullsFollowOmitNulls() {
     // Use case: A null member written with an encoded key is left out or written as null, as the writer is set.
     byte[] gone = JSONWriter.encodeKey("gone");
@@ -248,6 +273,41 @@ public class JSONWriterTest {
     w2.endObject();
     byte[] bytes = w2.finishBytes();
     assertEquals(new String(bytes, StandardCharsets.UTF_8), s);
+  }
+
+  @Test
+  public void integerDigitsMatchLongToStringAcrossTheRange() {
+    // Use case: Longs of every length are written with the same digits as the JDK prints, in both signs.
+    List<Long> values = new ArrayList<>(List.of(0L, Long.MAX_VALUE, Long.MIN_VALUE, Long.MIN_VALUE + 1));
+
+    // Every power of ten and its two neighbors, where the number of digits changes.
+    for (long power = 1; power > 0 && power <= 1_000_000_000_000_000_000L; power *= 10) {
+      values.add(power - 1);
+      values.add(power);
+      values.add(power + 1);
+    }
+
+    // Every value up to four digits, so each pair of digits is looked up in each position.
+    for (long value = 0; value < 10_000; value++) {
+      values.add(value);
+    }
+
+    // Random values of every bit length.
+    Random random = new Random(42);
+    for (int i = 0; i < 200_000; i++) {
+      values.add(random.nextLong() >> random.nextInt(64));
+    }
+
+    for (long value : values) {
+      // Both signs of each value.
+      for (long l : new long[]{value, -value}) {
+        JSONWriter w = JSONWriter.acquire(true);
+        w.beginArray();
+        w.integerElement(l);
+        w.endArray();
+        assertEquals(w.finishString(), "[" + l + "]");
+      }
+    }
   }
 
   @Test
@@ -490,6 +550,53 @@ public class JSONWriterTest {
         {"d":{{value}}}""".replace("{{value}}", BigDecimal.valueOf(d).toPlainString()));
   }
 
+  @Test
+  public void doubleFormattingMatchesBigDecimalPlainStringAcrossTheRange() {
+    // Use case: Doubles of every size are written with the same digits as the JDK's shortest plain decimal form.
+    List<Double> values = new ArrayList<>();
+
+    // Every power of two, where the gap to the value below is half the gap to the value above.
+    for (int exponent = -1074; exponent <= 1023; exponent++) {
+      values.add(Math.scalb(1.0, exponent));
+    }
+
+    // Every power of ten and its two neighbors, where the layout of the digits changes.
+    for (int exponent = -323; exponent <= 308; exponent++) {
+      double power = Double.parseDouble("1e" + exponent);
+      values.add(Math.nextDown(power));
+      values.add(power);
+      values.add(Math.nextUp(power));
+    }
+
+    // The smallest subnormal values.
+    for (long bits = 1; bits <= 64; bits++) {
+      values.add(Double.longBitsToDouble(bits));
+    }
+
+    // Random bit patterns, short decimals, and whole numbers.
+    Random random = new Random(42);
+    for (int i = 0; i < 200_000; i++) {
+      values.add(Double.longBitsToDouble(random.nextLong()));
+      values.add(random.nextInt(1_000_000_000) / Math.pow(10, random.nextInt(10)));
+      values.add((double) (random.nextLong() >> random.nextInt(64)));
+    }
+
+    for (double value : values) {
+      if (!Double.isFinite(value)) {
+        continue;
+      }
+
+      // Both signs of each value.
+      for (double d : new double[]{value, -value}) {
+        JSONWriter w = JSONWriter.acquire(true);
+        w.beginArray();
+        w.decimalElement(d);
+        w.endArray();
+        assertEquals(w.finishString(), "[" + BigDecimal.valueOf(d).toPlainString() + "]");
+      }
+    }
+  }
+
   /** Finite doubles: zeros, small and large magnitudes, the extremes, and values with long fractions. */
   @DataProvider
   public Object[][] finiteDoubles() {
@@ -576,6 +683,34 @@ public class JSONWriterTest {
         {UUID.fromString("f47ac10b-58cc-4372-a567-0e02b2c3d479")},
         {new UUID(Long.MIN_VALUE, Long.MAX_VALUE)}
     };
+  }
+
+  @Test
+  public void stringsOfEveryLengthAreWrittenInFullWhereverASpecialCharacterSits() {
+    // Use case: A string is written whole whether it is short, longer than the writer's working space or larger
+    // than what the writer keeps between uses, with a special character at its start, middle or end.
+    Map<String, String> specials = new LinkedHashMap<>();
+    specials.put("", "");
+    specials.put("\"", "\\\"");
+    specials.put("é", "é");
+    specials.put("🚀", "🚀");
+
+    for (int length : new int[]{0, 1, 2, 255, 256, 257, 1_000, 1_100_000}) {
+      String plain = "a".repeat(length);
+      for (var special : specials.entrySet()) {
+        for (int at : new int[]{0, length / 2, length}) {
+          // Put the special character into the plain text, and its written form into the expected text.
+          String value = plain.substring(0, at) + special.getKey() + plain.substring(at);
+          String expected = "[\"" + plain.substring(0, at) + special.getValue() + plain.substring(at) + "\"]";
+
+          JSONWriter w = JSONWriter.acquire(true);
+          w.beginArray();
+          w.stringElement(value);
+          w.endArray();
+          assertEquals(w.finishBytes(), expected.getBytes(StandardCharsets.UTF_8));
+        }
+      }
+    }
   }
 
   @Test

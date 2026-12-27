@@ -5,8 +5,8 @@
 # SPDX-License-Identifier: MIT
 #
 
-# Regenerates the report in benchmarks/BENCHMARKS.md and the summary in the root README.md from one results file
-# (default: results/latest.json). Only the text between each file's markers is replaced.
+# Regenerates the report in benchmarks/BENCHMARKS.md and the summary in the root README.md from the results file
+# given as the first argument. Only the text between each file's markers is replaced.
 
 set -euo pipefail
 
@@ -15,9 +15,14 @@ ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 REPORT="${SCRIPT_DIR}/BENCHMARKS.md"
 README="${ROOT_DIR}/README.md"
 
-RESULT_FILE="${1:-${SCRIPT_DIR}/results/latest.json}"
+if [[ $# -lt 1 ]]; then
+  echo "Usage: $0 <results-file>" >&2
+  exit 1
+fi
+
+RESULT_FILE="$1"
 if [[ ! -f "${RESULT_FILE}" ]]; then
-  echo "ERROR: ${RESULT_FILE} not found. Run ./run-benchmarks.sh first or pass a results file."
+  echo "ERROR: ${RESULT_FILE} not found." >&2
   exit 1
 fi
 echo "Using ${RESULT_FILE}"
@@ -136,10 +141,5 @@ replace_between() {
 replace_between "${REPORT}" "<!-- BENCHMARKS:START -->" "<!-- BENCHMARKS:END -->" "${REPORT_BODY}"
 replace_between "${README}" "<!-- README:PERFORMANCE:START -->" "<!-- README:PERFORMANCE:END -->" "${README_BODY}"
 
-# Keep the original run, including every trial, so the published tables can be regenerated.
-mkdir -p "${SCRIPT_DIR}/results"
-if [[ ! "${RESULT_FILE}" -ef "${SCRIPT_DIR}/results/latest.json" ]]; then
-  cp "${RESULT_FILE}" "${SCRIPT_DIR}/results/latest.json"
-fi
-echo "Stage the report and its source from the repository root"
-echo "git add README.md benchmarks/BENCHMARKS.md benchmarks/results/latest.json"
+echo "Stage both reports from the repository root"
+echo "git add README.md benchmarks/BENCHMARKS.md"

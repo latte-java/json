@@ -162,6 +162,19 @@ public final class Component {
     return raw;
   }
 
+  /**
+   * Whether this member is read from the bytes of a JSON string, without the parser building a {@code String} first.
+   * True for a UUID, an ISO instant and an enum, each of which has a reader in {@code Conversions} that takes bytes.
+   */
+  public boolean isStringSpan() {
+    if (!deserialize() || isFormatted() || isEpochInstant()) {
+      return false;
+    }
+
+    String type = type().name();
+    return type().isEnum() || type.equals("java.time.Instant") || type.equals("java.util.UUID");
+  }
+
   public String name() {
     return name;
   }

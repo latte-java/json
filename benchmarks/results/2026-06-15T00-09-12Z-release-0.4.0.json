@@ -1,0 +1,384 @@
+{
+  "version": 1,
+  "timestamp": "2026-06-15T00:09:12Z",
+  "system": {
+    "os": "Darwin",
+    "arch": "arm64",
+    "osVersion": "macOS 26.5.1",
+    "machineModel": "MacBook Air",
+    "cpuModel": "Apple M4",
+    "cpuCores": 10,
+    "ramGB": 32,
+    "javaVersion": "openjdk version \"25.0.2\" 2026-01-20 LTS"
+  },
+  "tools": {
+    "jmhVersion": "1.37",
+    "libraryVersions": {
+      "latte": "0.4.0",
+      "jackson": "2.19.0",
+      "gson": "2.14.0"
+    }
+  },
+  "results": [
+    {
+      "library": "latte",
+      "scenario": "api",
+      "mode": "deserialize",
+      "metrics": {
+        "ops_per_sec": 311358.6016819372,
+        "ops_per_sec_error": 18117.658289920942,
+        "alloc_bytes_per_op": 11984.022319987142
+      }
+    },
+    {
+      "library": "latte",
+      "scenario": "api",
+      "mode": "serialize",
+      "metrics": {
+        "ops_per_sec": 702250.204395611,
+        "ops_per_sec_error": 20725.77111784526,
+        "alloc_bytes_per_op": 1640.0098809628967
+      }
+    },
+    {
+      "library": "latte",
+      "scenario": "deep",
+      "mode": "deserialize",
+      "metrics": {
+        "ops_per_sec": 1502094.3654072245,
+        "ops_per_sec_error": 36047.18113323434,
+        "alloc_bytes_per_op": 1728.0046236797305
+      }
+    },
+    {
+      "library": "latte",
+      "scenario": "deep",
+      "mode": "serialize",
+      "metrics": {
+        "ops_per_sec": 1221873.0491726943,
+        "ops_per_sec_error": 15612.3858176009,
+        "alloc_bytes_per_op": 848.0056750374622
+      }
+    },
+    {
+      "library": "latte",
+      "scenario": "jwt",
+      "mode": "deserialize",
+      "metrics": {
+        "ops_per_sec": 5005977.352937521,
+        "ops_per_sec_error": 267407.6352155904,
+        "alloc_bytes_per_op": 672.0013874594468
+      }
+    },
+    {
+      "library": "latte",
+      "scenario": "jwt",
+      "mode": "serialize",
+      "metrics": {
+        "ops_per_sec": 4568832.832059218,
+        "ops_per_sec_error": 126181.29983116624,
+        "alloc_bytes_per_op": 232.00151417789107
+      }
+    },
+    {
+      "library": "latte",
+      "scenario": "large",
+      "mode": "deserialize",
+      "metrics": {
+        "ops_per_sec": 7370.506942931723,
+        "ops_per_sec_error": 121.49668228138991,
+        "alloc_bytes_per_op": 343848.9411509578
+      }
+    },
+    {
+      "library": "latte",
+      "scenario": "large",
+      "mode": "serialize",
+      "metrics": {
+        "ops_per_sec": 8781.750232413931,
+        "ops_per_sec_error": 235.24670900080633,
+        "alloc_bytes_per_op": 110120.78971256044
+      }
+    },
+    {
+      "library": "latte",
+      "scenario": "numbers",
+      "mode": "deserialize",
+      "metrics": {
+        "ops_per_sec": 29713.899797713406,
+        "ops_per_sec_error": 395.63895065620875,
+        "alloc_bytes_per_op": 85872.23365233149
+      }
+    },
+    {
+      "library": "latte",
+      "scenario": "numbers",
+      "mode": "serialize",
+      "metrics": {
+        "ops_per_sec": 65491.38576939925,
+        "ops_per_sec_error": 648.5884914959698,
+        "alloc_bytes_per_op": 13176.105567495371
+      }
+    },
+    {
+      "library": "latte",
+      "scenario": "strings",
+      "mode": "deserialize",
+      "metrics": {
+        "ops_per_sec": 161630.55197569643,
+        "ops_per_sec_error": 2145.1768589957296,
+        "alloc_bytes_per_op": 21360.042816618443
+      }
+    },
+    {
+      "library": "latte",
+      "scenario": "strings",
+      "mode": "serialize",
+      "metrics": {
+        "ops_per_sec": 140574.44259029214,
+        "ops_per_sec_error": 2876.2426581607133,
+        "alloc_bytes_per_op": 9992.049259107422
+      }
+    },
+    {
+      "library": "gson",
+      "scenario": "api",
+      "mode": "deserialize",
+      "metrics": {
+        "ops_per_sec": 221359.71415474312,
+        "ops_per_sec_error": 3578.768345517482,
+        "alloc_bytes_per_op": 19072.0312384791
+      }
+    },
+    {
+      "library": "gson",
+      "scenario": "api",
+      "mode": "serialize",
+      "metrics": {
+        "ops_per_sec": 345743.2385453546,
+        "ops_per_sec_error": 5063.1184928573375,
+        "alloc_bytes_per_op": 10456.019987453717
+      }
+    },
+    {
+      "library": "gson",
+      "scenario": "deep",
+      "mode": "deserialize",
+      "metrics": {
+        "ops_per_sec": 539450.3104503925,
+        "ops_per_sec_error": 5903.021703208271,
+        "alloc_bytes_per_op": 7296.0128170159705
+      }
+    },
+    {
+      "library": "gson",
+      "scenario": "deep",
+      "mode": "serialize",
+      "metrics": {
+        "ops_per_sec": 634186.294510016,
+        "ops_per_sec_error": 26503.347685671128,
+        "alloc_bytes_per_op": 4976.01090077596
+      }
+    },
+    {
+      "library": "gson",
+      "scenario": "jwt",
+      "mode": "deserialize",
+      "metrics": {
+        "ops_per_sec": 1646201.5388570663,
+        "ops_per_sec_error": 26373.67006404351,
+        "alloc_bytes_per_op": 3904.0042042384857
+      }
+    },
+    {
+      "library": "gson",
+      "scenario": "jwt",
+      "mode": "serialize",
+      "metrics": {
+        "ops_per_sec": 2387330.168761311,
+        "ops_per_sec_error": 47603.35906896303,
+        "alloc_bytes_per_op": 1560.0028941476526
+      }
+    },
+    {
+      "library": "gson",
+      "scenario": "large",
+      "mode": "deserialize",
+      "metrics": {
+        "ops_per_sec": 3105.2860826650362,
+        "ops_per_sec_error": 84.95489201278997,
+        "alloc_bytes_per_op": 772466.2340342993
+      }
+    },
+    {
+      "library": "gson",
+      "scenario": "large",
+      "mode": "serialize",
+      "metrics": {
+        "ops_per_sec": 4421.909731986601,
+        "ops_per_sec_error": 173.82705184753297,
+        "alloc_bytes_per_op": 587745.57007926
+      }
+    },
+    {
+      "library": "gson",
+      "scenario": "numbers",
+      "mode": "deserialize",
+      "metrics": {
+        "ops_per_sec": 14811.359503326928,
+        "ops_per_sec_error": 691.459754873183,
+        "alloc_bytes_per_op": 147728.1296628315
+      }
+    },
+    {
+      "library": "gson",
+      "scenario": "numbers",
+      "mode": "serialize",
+      "metrics": {
+        "ops_per_sec": 36744.0207896049,
+        "ops_per_sec_error": 947.8273241945117,
+        "alloc_bytes_per_op": 98372.18892168844
+      }
+    },
+    {
+      "library": "gson",
+      "scenario": "strings",
+      "mode": "deserialize",
+      "metrics": {
+        "ops_per_sec": 69609.62612683364,
+        "ops_per_sec_error": 1694.9172118363595,
+        "alloc_bytes_per_op": 82856.0994188935
+      }
+    },
+    {
+      "library": "gson",
+      "scenario": "strings",
+      "mode": "serialize",
+      "metrics": {
+        "ops_per_sec": 50039.821250276604,
+        "ops_per_sec_error": 1508.7566990802948,
+        "alloc_bytes_per_op": 131952.13846793736
+      }
+    },
+    {
+      "library": "jackson",
+      "scenario": "api",
+      "mode": "deserialize",
+      "metrics": {
+        "ops_per_sec": 261740.58982208517,
+        "ops_per_sec_error": 13819.561614967884,
+        "alloc_bytes_per_op": 12736.026448491582
+      }
+    },
+    {
+      "library": "jackson",
+      "scenario": "api",
+      "mode": "serialize",
+      "metrics": {
+        "ops_per_sec": 602511.4035451357,
+        "ops_per_sec_error": 5586.822650423618,
+        "alloc_bytes_per_op": 3048.011467564707
+      }
+    },
+    {
+      "library": "jackson",
+      "scenario": "deep",
+      "mode": "deserialize",
+      "metrics": {
+        "ops_per_sec": 753220.2725486385,
+        "ops_per_sec_error": 10562.63855375896,
+        "alloc_bytes_per_op": 4016.0091788861946
+      }
+    },
+    {
+      "library": "jackson",
+      "scenario": "deep",
+      "mode": "serialize",
+      "metrics": {
+        "ops_per_sec": 1140479.2399605257,
+        "ops_per_sec_error": 19203.732123744277,
+        "alloc_bytes_per_op": 1904.006053761031
+      }
+    },
+    {
+      "library": "jackson",
+      "scenario": "jwt",
+      "mode": "deserialize",
+      "metrics": {
+        "ops_per_sec": 3217211.712398148,
+        "ops_per_sec_error": 78405.23168222398,
+        "alloc_bytes_per_op": 1472.0021444048828
+      }
+    },
+    {
+      "library": "jackson",
+      "scenario": "jwt",
+      "mode": "serialize",
+      "metrics": {
+        "ops_per_sec": 4069549.160851825,
+        "ops_per_sec_error": 25571.507301879716,
+        "alloc_bytes_per_op": 760.0017003236637
+      }
+    },
+    {
+      "library": "jackson",
+      "scenario": "large",
+      "mode": "deserialize",
+      "metrics": {
+        "ops_per_sec": 5764.9943599087555,
+        "ops_per_sec_error": 39.104240025563065,
+        "alloc_bytes_per_op": 344745.2050833181
+      }
+    },
+    {
+      "library": "jackson",
+      "scenario": "large",
+      "mode": "serialize",
+      "metrics": {
+        "ops_per_sec": 8990.750082266406,
+        "ops_per_sec_error": 243.6797692942068,
+        "alloc_bytes_per_op": 225407.99678613135
+      }
+    },
+    {
+      "library": "jackson",
+      "scenario": "numbers",
+      "mode": "deserialize",
+      "metrics": {
+        "ops_per_sec": 23186.689742881947,
+        "ops_per_sec_error": 458.8666171278577,
+        "alloc_bytes_per_op": 97552.29913774601
+      }
+    },
+    {
+      "library": "jackson",
+      "scenario": "numbers",
+      "mode": "serialize",
+      "metrics": {
+        "ops_per_sec": 63743.299274815436,
+        "ops_per_sec_error": 1015.4650395814505,
+        "alloc_bytes_per_op": 50949.00676806636
+      }
+    },
+    {
+      "library": "jackson",
+      "scenario": "strings",
+      "mode": "deserialize",
+      "metrics": {
+        "ops_per_sec": 186747.92031795834,
+        "ops_per_sec_error": 5354.233372458341,
+        "alloc_bytes_per_op": 22112.03698705317
+      }
+    },
+    {
+      "library": "jackson",
+      "scenario": "strings",
+      "mode": "serialize",
+      "metrics": {
+        "ops_per_sec": 137004.04445168842,
+        "ops_per_sec_error": 27847.26072500785,
+        "alloc_bytes_per_op": 19197.58264051008
+      }
+    }
+  ]
+}

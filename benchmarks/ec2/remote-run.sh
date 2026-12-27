@@ -102,8 +102,7 @@ cd "${REPO}/benchmarks"
 step "Collecting the results"
 FOUND=0
 for file in results/*.json; do
-  # latest.json is a copy of the run's own file.
-  if [[ -e "${file}" && "$(basename "${file}")" != "latest.json" ]]; then
+  if [[ -e "${file}" ]]; then
     cp "${file}" "${EXPORT}/"
     echo "  ${file}"
     FOUND=1

@@ -3,6 +3,7 @@
 @param CompanionView view
 !{var comps = view.typedComponents();}
 !{int discField = comps.size();}
+!{boolean hasSpan = comps.stream().anyMatch(Component::isStringSpan);}
 !{boolean hasDouble = comps.stream().anyMatch(c -> c.deserialize() && c.type().isNumeric() && (c.type().name().equals("double") || c.type().name().equals("java.lang.Double")));}
   @Override public int field(byte[] src, int offset, int length) {
     ${view.fieldMatcher()}
@@ -62,6 +63,26 @@
       @template.defaultArmInt(view = view, shape = "string")
     }
   }
+@if(hasSpan)
+@for(int i = 0; i < comps.size(); i++)
+@if(comps.get(i).isStringSpan() && comps.get(i).type().isEnum())
+  private static final ${comps.get(i).type().name()}[] ENUM_CONSTANTS_${comps.get(i).name()} = ${comps.get(i).type().name()}.values();
+  private static final byte[][] ENUM_NAMES_${comps.get(i).name()} = Conversions.enumNames(ENUM_CONSTANTS_${comps.get(i).name()});
+@endif
+@endfor
+  @Override public void stringSpan(int field, byte[] src, int start, int end) {
+    switch (field) {
+@for(int i = 0; i < comps.size(); i++)
+@if(comps.get(i).isStringSpan() && comps.get(i).type().isEnum())
+      case ${i} -> this.${comps.get(i).name()} = Conversions.toEnum(${comps.get(i).type().name()}.class, ENUM_CONSTANTS_${comps.get(i).name()}, ENUM_NAMES_${comps.get(i).name()}, src, start, end);
+@elseif(comps.get(i).isStringSpan())
+      case ${i} -> this.${comps.get(i).name()} = Conversions.to${comps.get(i).type().simpleName()}(src, start, end);
+@endif
+@endfor
+      default -> throw new JSONProcessingException("Unexpected typed dispatch for field [" + field + "]");
+    }
+  }
+@endif
   @Override public void integer(int field, long value) {
     switch (field) {
 @for(int i = 0; i < comps.size(); i++)
@@ -241,6 +262,20 @@
     this.${view.raw()} = Conversions.rawString(src, start, end);
   }
 @endif
+  @Override public boolean reset() {
+@for(Component c : view.components())
+@if(c.isCatchAll())
+    this.${c.name()} = new java.util.LinkedHashMap<>();
+@elseif(!c.type().isPrimitive())
+    this.${c.name()} = null;
+@elseif(c.type().name().equals("boolean"))
+    this.${c.name()} = false;
+@else
+    this.${c.name()} = 0;
+@endif
+@endfor
+    return true;
+  }
   @Override public ${view.simpleName()} finish() {
 @if(view.beanConstructed())
     ${view.simpleName()} value = new ${view.simpleName()}();

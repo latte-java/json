@@ -34,6 +34,24 @@ public class NumbersTest {
   }
 
   @Test
+  public void toShortestDecimalGivesTheDigitsOfDoubleToString() {
+    // Use case: The digits and exponent returned for a double are the value Double.toString prints, with its sign
+    // dropped.
+    int[] exponent = new int[1];
+    Random random = new Random(7);
+    for (int i = 0; i < 200_000; i++) {
+      double value = Double.longBitsToDouble(random.nextLong());
+      if (!Double.isFinite(value) || value == 0.0) {
+        continue;
+      }
+
+      long digits = Numbers.toShortestDecimal(value, exponent);
+      BigDecimal expected = new BigDecimal(Double.toString(Math.abs(value)));
+      assertEquals(BigDecimal.valueOf(digits, -exponent[0]).compareTo(expected), 0, "For [" + value + "]");
+    }
+  }
+
+  @Test
   public void toShortExactAcceptsShortRangeValues() {
     // Use case: Zero and both ends of the short range narrow to a short unchanged.
     assertEquals(Numbers.toShortExact(0L), (short) 0);

@@ -23,6 +23,12 @@ import module java.base;
  * @author Brian Pontarelli
  */
 public non-sealed interface JSONObserver<T> extends JSONObjectHandler {
+  /**
+   * Added to the ordinal {@link #field(byte[], int, int)} returns, to ask that a string value for that member be
+   * delivered as bytes through {@link #stringSpan(int, byte[], int, int)} when it can be.
+   */
+  int STRING_SPAN = 1 << 30;
+
   JSONArrayObserver<?> beginArray(String key);
 
   default JSONArrayObserver<?> beginArray(int field) {
@@ -80,7 +86,7 @@ public non-sealed interface JSONObserver<T> extends JSONObjectHandler {
   /**
    * Matches a raw, escape-free key against this observer's known field set without allocating. Returns a
    * non-negative field ordinal, or {@code -1} for unknown. Generated observers compare against
-   * compile-time key byte constants.
+   * compile-time key byte constants. The ordinal may have {@link #STRING_SPAN} added to it.
    */
   default int field(byte[] src, int offset, int length) {
     return -1;
@@ -135,7 +141,28 @@ public non-sealed interface JSONObserver<T> extends JSONObjectHandler {
 
   void string(String key, String value);
 
+  /**
+   * Returns this observer to the state it was created in, so it can read another object once {@link #finish()} has
+   * returned. An array of objects calls this between elements instead of creating an observer for each one. The
+   * default refuses, which is right for any observer that cannot give every member back its starting value.
+   *
+   * @return Whether the observer was reset and can be used again.
+   */
+  default boolean reset() {
+    return false;
+  }
+
   default void string(int field, String value) {
+    throw new JSONProcessingException("Unexpected typed dispatch for field [" + field + "]");
+  }
+
+  /**
+   * Receives a string value as the bytes between its quotes, for a member whose key was matched with
+   * {@link #STRING_SPAN}. The parser only calls this for a value that is plain ASCII with no escapes, so the bytes
+   * are the characters; any other value arrives through {@link #string(int, String)}. This lets a member that is not
+   * a {@code String}, such as a UUID, be read without building one.
+   */
+  default void stringSpan(int field, byte[] src, int start, int end) {
     throw new JSONProcessingException("Unexpected typed dispatch for field [" + field + "]");
   }
 

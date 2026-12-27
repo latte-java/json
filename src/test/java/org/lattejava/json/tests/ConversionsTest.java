@@ -13,6 +13,21 @@ import static org.testng.Assert.*;
 public class ConversionsTest {
   enum Color { RED, GREEN, BLUE }
 
+  enum Wide {
+    A00, A01, A02, A03, A04, A05, A06, A07, A08, A09, A10, A11, A12, A13, A14, A15, A16, A17, A18, A19, A20, A21, A22,
+    A23, A24, A25, A26, A27, A28, A29, A30, A31, A32
+  }
+
+  /** Runs a byte reader over a value placed inside a larger array, so that it must honor both ends of its range. */
+  private static <T> T fromBytes(String text, BytesReader<T> reader) {
+    byte[] src = ("\"" + text + "\",").getBytes(StandardCharsets.UTF_8);
+    return reader.read(src, 1, src.length - 2);
+  }
+
+  interface BytesReader<T> {
+    T read(byte[] src, int start, int end);
+  }
+
   @Test
   public void toEnumValid() {
     // Use case: A string naming a constant converts to that constant.
@@ -24,6 +39,127 @@ public class ConversionsTest {
     // Use case: A string naming no constant is rejected with an error naming the value and the enum.
     var e = expectThrows(JSONProcessingException.class, () -> Conversions.toEnum(Color.class, "PURPLE"));
     assertEquals(e.getMessage(), "Value [PURPLE] is not a constant of enum [Color]");
+  }
+
+  @DataProvider
+  public Object[][] enumTexts() {
+    return new Object[][]{{"RED"}, {"GREEN"}, {"BLUE"}, {"red"}, {"RE"}, {"REDS"}, {""}, {"PURPLE"}, {"ROT\u00C9"}};
+  }
+
+  @Test(dataProvider = "enumTexts")
+  public void toEnumFromBytesAgreesWithToEnumFromText(String text) {
+    // Use case: Reading an enum constant from bytes returns the constant its text names, and rejects any other text
+    // with the same error.
+    Color[] constants = Color.values();
+    byte[][] names = Conversions.enumNames(constants);
+    assertEquals(names.length, constants.length);
+
+    Color expected;
+    try {
+      expected = Conversions.toEnum(Color.class, text);
+    } catch (JSONProcessingException e) {
+      var thrown = expectThrows(JSONProcessingException.class,
+          () -> fromBytes(text, (src, start, end) -> Conversions.toEnum(Color.class, constants, names, src, start, end)));
+      assertEquals(thrown.getMessage(), e.getMessage());
+      return;
+    }
+
+    assertSame(fromBytes(text, (src, start, end) -> Conversions.toEnum(Color.class, constants, names, src, start, end)),
+        expected);
+  }
+
+  @Test
+  public void toEnumFromBytesReadsAnEnumTooLargeToScan() {
+    // Use case: An enum with more constants than are worth comparing one by one gets no name table, and its
+    // constants are still read from bytes.
+    Wide[] constants = Wide.values();
+    byte[][] names = Conversions.enumNames(constants);
+    assertEquals(names.length, 0);
+
+    for (Wide constant : constants) {
+      assertSame(fromBytes(constant.name(),
+          (src, start, end) -> Conversions.toEnum(Wide.class, constants, names, src, start, end)), constant);
+    }
+  }
+
+  @Test(dataProvider = "instantTexts")
+  public void toInstantFromBytesAgreesWithInstantParse(String text) {
+    // Use case: For every form, valid or not, reading an instant from bytes returns what the JDK parser returns, or
+    // is rejected with the library's exception when the JDK parser rejects it.
+    Instant expected;
+    try {
+      expected = Instant.parse(text);
+    } catch (DateTimeException e) {
+      var thrown = expectThrows(JSONProcessingException.class, () -> fromBytes(text, Conversions::toInstant));
+      assertEquals(thrown.getMessage(), "Value [" + text + "] is not a valid Instant");
+      assertTrue(thrown.getCause() instanceof DateTimeException, String.valueOf(thrown.getCause()));
+      return;
+    }
+
+    assertEquals(fromBytes(text, Conversions::toInstant), expected);
+  }
+
+  @Test
+  public void toInstantFromBytesMatchesInstantParseAcrossTheCalendar() {
+    // Use case: The text of any instant in the four-digit years, with and without a fraction, reads back from bytes
+    // to the same instant.
+    long first = Instant.parse("0000-01-01T00:00:00Z").getEpochSecond();
+    long last = Instant.parse("9999-12-31T23:59:59Z").getEpochSecond();
+    Random random = new Random(42);
+    int[] nanos = {0, 1, 120_000_000, 123_456_789, 999_999_999, 500_000_000, 1_000};
+    for (int i = 0; i < 200_000; i++) {
+      Instant instant = Instant.ofEpochSecond(random.nextLong(first, last + 1), nanos[i % nanos.length]);
+      assertEquals(fromBytes(instant.toString(), Conversions::toInstant), instant);
+    }
+  }
+
+  @Test(dataProvider = "uuidTexts")
+  public void toUUIDFromBytesAgreesWithUUIDFromString(String text) {
+    // Use case: For every form, valid or not, reading a UUID from bytes returns what the JDK parser returns, or is
+    // rejected with the library's exception when the JDK parser rejects it.
+    UUID expected;
+    try {
+      expected = UUID.fromString(text);
+    } catch (IllegalArgumentException e) {
+      var thrown = expectThrows(JSONProcessingException.class, () -> fromBytes(text, Conversions::toUUID));
+      assertEquals(thrown.getMessage(), "Value [" + text + "] is not a valid UUID");
+      return;
+    }
+
+    assertEquals(fromBytes(text, Conversions::toUUID), expected);
+  }
+
+  @Test
+  public void toUUIDFromBytesReadsBackRandomUUIDs() {
+    // Use case: The text of any UUID, in either letter case, reads back from bytes to the same UUID.
+    Random random = new Random(42);
+    for (int i = 0; i < 100_000; i++) {
+      UUID uuid = new UUID(random.nextLong(), random.nextLong());
+      assertEquals(fromBytes(uuid.toString(), Conversions::toUUID), uuid);
+      assertEquals(fromBytes(uuid.toString().toUpperCase(), Conversions::toUUID), uuid);
+    }
+  }
+
+  /** UUID texts in the usual form, with one thing wrong, and in the shorter forms the JDK parser also reads. */
+  @DataProvider
+  public Object[][] uuidTexts() {
+    return new Object[][]{
+        // The usual form at its limits.
+        {"00000000-0000-0000-0000-000000000000"}, {"ffffffff-ffff-ffff-ffff-ffffffffffff"},
+        {"FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF"}, {"3f2504e0-4f89-11d3-9a0c-0305e82c3301"},
+        // A character that is not a hex digit in each group.
+        {"g0000000-0000-0000-0000-000000000000"}, {"00000000-g000-0000-0000-000000000000"},
+        {"00000000-0000-000g-0000-000000000000"}, {"00000000-0000-0000-g000-000000000000"},
+        {"00000000-0000-0000-0000-00000000000g"}, {"0000000/-0000-0000-0000-000000000000"},
+        {"0000000:-0000-0000-0000-000000000000"}, {"0000000@-0000-0000-0000-000000000000"},
+        {"0000000`-0000-0000-0000-000000000000"}, {"0000000\u00E9-0000-0000-0000-00000000000"},
+        // A dash out of place, and one character short or long.
+        {"000000000-000-0000-0000-000000000000"}, {"00000000-00000-000-0000-000000000000"},
+        {"00000000-0000-0000-00000000-00000000"}, {"00000000-0000-0000-0000-00000000000"},
+        {"00000000-0000-0000-0000-0000000000000"}, {"0000000000000000000000000000000000000"},
+        // Forms left to the JDK parser.
+        {"1-2-3-4-5"}, {"123-4567-89a-bcd-ef0123"}, {""}, {"-"}, {"----"}, {"not-a-uuid"}, {"+1-2-3-4-5"}
+    };
   }
 
   @Test

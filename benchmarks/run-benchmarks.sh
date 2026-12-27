@@ -32,6 +32,7 @@ PROFILES=()
 INCLUDE=""
 COOLDOWN=0
 COOLDOWN_PAUSE_S=60
+TRIALS=1
 
 usage() {
   echo "Usage: $0 [OPTIONS]"
@@ -52,6 +53,8 @@ usage() {
   echo "                       On Linux it pauses 60s before each one instead."
   echo "                       Strongly recommended for any run you compare or publish."
   echo "  --cooldown-pause <s> Seconds --cooldown pauses on Linux (default: 60)"
+  echo "  --trials <n>         Run the whole suite n times, one library after another each time, and report"
+  echo "                       the trial with the median ops/sec for each benchmark (default: 1)"
   echo "  --update             Run update-benchmarks.sh on the results when the run completes"
   echo "  --profile <name>     Add a JMH profiler (repeatable): stack, safepoints, async-profiler, ..."
   echo "                       gc always runs, since allocation is part of every result."
@@ -80,6 +83,7 @@ while [[ $# -gt 0 ]]; do
     --no-build)  NO_BUILD=1; shift ;;
     --cooldown)  COOLDOWN=1; shift ;;
     --cooldown-pause) COOLDOWN_PAUSE_S="$2"; shift 2 ;;
+    --trials)    TRIALS="$2"; shift 2 ;;
     --update)    DO_UPDATE=1; shift ;;
     --profile)   PROFILES+=("$2"); shift 2 ;;
     --include)   INCLUDE="$2"; shift 2 ;;
@@ -90,6 +94,10 @@ done
 
 if [[ ! "${COOLDOWN_PAUSE_S}" =~ ^[0-9]+$ ]]; then
   echo "ERROR: --cooldown-pause takes a whole number of seconds, not [${COOLDOWN_PAUSE_S}]." >&2
+  exit 1
+fi
+if [[ ! "${TRIALS}" =~ ^[1-9][0-9]*$ ]]; then
+  echo "ERROR: --trials takes a whole number of at least 1, not [${TRIALS}]." >&2
   exit 1
 fi
 if [[ "${COOLDOWN}" -eq 0 && "${QUICK}" -eq 0 ]]; then
@@ -286,24 +294,34 @@ fi
 
 # Runs JMH for one include regex into a raw results file, after the cooldown when --cooldown is on.
 run_jmh() {
-  local name="$1" regex="$2"
-  echo "--- Running JMH (${name}): ${regex} ---"
+  local name="$1" regex="$2" trial="$3"
+  local trial_label=""
+  if [[ "${TRIALS}" -gt 1 ]]; then
+    trial_label=" [trial ${trial}/${TRIALS}]"
+  fi
+  echo "--- Running JMH (${name})${trial_label}: ${regex} ---"
   if [[ "${COOLDOWN}" -eq 1 ]]; then
     cooldown "${name}"
   fi
-  java -cp "${CLASSPATH}" org.openjdk.jmh.Main "${regex}" "${JMH_ARGS[@]}" -rf json -rff "${RAW_DIR}/${name}.json"
+  java -cp "${CLASSPATH}" org.openjdk.jmh.Main "${regex}" "${JMH_ARGS[@]}" -rf json -rff "${RAW_DIR}/${name}-${trial}.json"
   echo ""
 }
 
 # One JMH run per library, so --cooldown has a gap to cool down in. --include replaces them with a single run.
-if [[ -n "${INCLUDE}" ]]; then
-  run_jmh include "${INCLUDE}"
-else
-  for lib in ${LIBRARIES}; do
-    run_jmh "${lib}" "^org\.lattejava\.json\.benchmarks\.$(benchmark_class "${lib}")\.(${SCENARIO_ALT})_(${MODE_ALT})$"
-  done
-fi
+# With --trials the whole set runs again, so each trial of a library sits at a different point of the run.
+for trial in $(seq 1 "${TRIALS}"); do
+  if [[ -n "${INCLUDE}" ]]; then
+    run_jmh include "${INCLUDE}" "${trial}"
+  else
+    for lib in ${LIBRARIES}; do
+      run_jmh "${lib}" "^org\.lattejava\.json\.benchmarks\.$(benchmark_class "${lib}")\.(${SCENARIO_ALT})_(${MODE_ALT})$" "${trial}"
+    done
+  fi
+done
 
+# A run with --trials has several results for each benchmark. Report the trial with the median ops/sec, so that a
+# row's throughput and allocation come from one trial; with an even number of trials that is the lower of the middle
+# two. Every trial's ops/sec is kept beside it.
 RESULTS_JSON="$(jq '[.[] | (.benchmark | capture("\\.(?<class>ALatte|Jackson3|Jackson|Gson|DslJson|AvajeJsonb)Benchmark\\.(?<scenario>[a-z]+)_(?<mode>serialize|deserialize)$")) as $m | {
   library: ({ALatte: "latte", DslJson: "dsl-json", AvajeJsonb: "avaje-jsonb"}[$m.class] // ($m.class | ascii_downcase)),
   scenario: $m.scenario,
@@ -313,7 +331,8 @@ RESULTS_JSON="$(jq '[.[] | (.benchmark | capture("\\.(?<class>ALatte|Jackson3|Ja
     ops_per_sec_error: .primaryMetric.scoreError,
     alloc_bytes_per_op: ((.secondaryMetrics["gc.alloc.rate.norm"] // .secondaryMetrics["·gc.alloc.rate.norm"]).score // null)
   }
-}]' <(jq -s 'add' "${RAW_DIR}"/*.json))"
+}] | [group_by([.library, .scenario, .mode])[] | sort_by(.metrics.ops_per_sec)
+  | .[(length - 1) / 2 | floor] + (if length > 1 then {trials_ops_per_sec: map(.metrics.ops_per_sec)} else {} end)]' <(jq -s 'add' "${RAW_DIR}"/*.json))"
 
 jq -n \
   --argjson version 1 \
@@ -335,6 +354,7 @@ jq -n \
   --arg dslJsonVersion "${DSL_JSON_VERSION}" \
   --arg avajeJsonbVersion "${AVAJE_JSONB_VERSION}" \
   --arg jmhArgs "${JMH_ARGS[*]}" \
+  --argjson trials "${TRIALS}" \
   --arg gitCommit "${GIT_COMMIT}" \
   --argjson gitDirty "${GIT_DIRTY}" \
   --argjson cooldown "${COOLDOWN}" \
@@ -353,6 +373,7 @@ jq -n \
     tools: {
       jmhVersion: $jmhVersion,
       jmhArgs: $jmhArgs,
+      trials: $trials,
       libraryVersions: {
         latte: $latteVersion, jackson: $jacksonVersion, jackson3: $jackson3Version, gson: $gsonVersion,
         "dsl-json": $dslJsonVersion, "avaje-jsonb": $avajeJsonbVersion
@@ -365,8 +386,7 @@ jq -n \
     results: $results
   }' > "${RESULT_FILE}"
 
-cp "${RESULT_FILE}" "${OUTPUT_DIR}/latest.json"
-echo "=== Results written to ${RESULT_FILE} (copied to ${OUTPUT_DIR}/latest.json) ==="
+echo "=== Results written to ${RESULT_FILE} ==="
 echo ""
 
 echo "=== Summary ==="

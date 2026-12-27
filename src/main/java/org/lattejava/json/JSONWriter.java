@@ -25,13 +25,24 @@ import module java.base;
 @SuppressWarnings({"UnusedReturnValue", "unused"})
 public final class JSONWriter {
   private static final ThreadLocal<JSONWriter> CACHED = ThreadLocal.withInitial(JSONWriter::new);
+  private static final byte[] DIGIT_PAIRS = new byte[200];
   private static final char[] HEX = "0123456789abcdef".toCharArray();
   private static final int INITIAL_CAPACITY = 512;
   private static final int MAX_CAPACITY = Integer.MAX_VALUE - 8;
   private static final boolean[] NEEDS_ESCAPE = new boolean[128];
+  private static final long[] POWERS_OF_TEN = {
+      1L, 10L, 100L, 1_000L, 10_000L, 100_000L, 1_000_000L, 10_000_000L, 100_000_000L, 1_000_000_000L, 10_000_000_000L,
+      100_000_000_000L, 1_000_000_000_000L, 10_000_000_000_000L, 100_000_000_000_000L, 1_000_000_000_000_000L,
+      10_000_000_000_000_000L, 100_000_000_000_000_000L, 1_000_000_000_000_000_000L
+  };
   private static final int RETAIN_LIMIT = 1 << 20;
 
   static {
+    for (int i = 0; i < 100; i++) {
+      DIGIT_PAIRS[i << 1] = (byte) ('0' + i / 10);
+      DIGIT_PAIRS[(i << 1) + 1] = (byte) ('0' + i % 10);
+    }
+
     for (int i = 0; i < 0x20; i++) {
       NEEDS_ESCAPE[i] = true;
     }
@@ -40,13 +51,14 @@ public final class JSONWriter {
   }
   private byte[] buf = new byte[INITIAL_CAPACITY];
   private int depth;
-  private final StringBuilder doubleScratch = new StringBuilder(32);
+  private final int[] doubleExponent = new int[1];
   private long[] firstBits = new long[1];
   private boolean inUse;
   private boolean omitNulls = true;
   private boolean pendingValue;
   private int pos;
   private boolean pretty;
+  private char[] stringScratch = new char[256];
 
   private JSONWriter() {
   }
@@ -81,11 +93,42 @@ public final class JSONWriter {
    * escaping the key on every write. The array must not be modified.
    */
   public static byte[] encodeKey(String key) {
+    return encodeKey(key, false);
+  }
+
+  /**
+   * Encodes a member key as {@link #encodeKey(String)} does. With {@code following} set, the bytes start with the
+   * comma that separates the member from the one before it, so the writer copies both at once and does not check
+   * whether the member is the first in its object.
+   * <p>
+   * Only set {@code following} for a member that can never be the first one written in its object: an earlier member
+   * of the same object must be written on every call. A key encoded this way that is written first produces invalid
+   * JSON.
+   *
+   * @param key       The member key.
+   * @param following Whether a member is always written before this one in the same object.
+   * @return The encoded key, which must not be modified.
+   */
+  public static byte[] encodeKey(String key, boolean following) {
     JSONWriter w = new JSONWriter();
+    if (following) {
+      w.buf[w.pos++] = ',';
+    }
     w.writeStringValue(key);
     w.ensure(1);
     w.buf[w.pos++] = ':';
     return Arrays.copyOf(w.buf, w.pos);
+  }
+
+  /** The number of decimal digits in a value that is zero or more. */
+  private static int digitCount(long value) {
+    if (value < 10) {
+      return 1;
+    }
+
+    // The bit length gives the count to within one; the table settles which.
+    int count = (int) ((64 - Long.numberOfLeadingZeros(value)) * 661_971_961_083L >> 41);
+    return value >= POWERS_OF_TEN[count] ? count + 1 : count;
   }
 
   /** Same as {@link #any(String, Object)}, with a key encoded by {@link #encodeKey(String)}. */
@@ -534,6 +577,9 @@ public final class JSONWriter {
     if (buf.length > RETAIN_LIMIT) {
       buf = new byte[INITIAL_CAPACITY];
     }
+    if (stringScratch.length > RETAIN_LIMIT) {
+      stringScratch = new char[256];
+    }
   }
 
   /** Same as {@link #string(String, String)}, with a key encoded by {@link #encodeKey(String)}. */
@@ -676,12 +722,12 @@ public final class JSONWriter {
     }
   }
 
+  @SuppressWarnings("deprecation") // String.getBytes(int,int,byte[],int) truncates chars, which is correct for ASCII.
   private void writeAscii(String s) {
     int len = s.length();
     ensure(len);
-    for (int i = 0; i < len; i++) {
-      buf[pos++] = (byte) s.charAt(i);
-    }
+    s.getBytes(0, len, buf, pos);
+    pos += len;
   }
 
   /**
@@ -699,10 +745,53 @@ public final class JSONWriter {
   }
 
   /**
-   * Writes a double with the wire format of {@code BigDecimal.valueOf(d).toPlainString()}. The digits
-   * come from a reused {@code StringBuilder.append(double)} — the same shortest-round-trip algorithm as
-   * {@code Double.toString} without the String allocation. When that form needs no exponent the two
-   * formats are identical (BigDecimal preserves the literal); exponent forms fall back to BigDecimal.
+   * Writes the decimal digits of a value that is zero or more, most significant first, without checking capacity.
+   * Digits are taken two at a time from the low end and looked up, which halves the divisions.
+   *
+   * @param value The value.
+   * @param at    Where the first digit goes.
+   * @param count How many digits the value has.
+   */
+  private void writeDigits(long value, int at, int count) {
+    int i = at + count;
+
+    // Whole pieces of eight digits. The four pairs of a piece do not wait on each other, and all but one division
+    // per piece is 32-bit.
+    while (value >= 100_000_000L) {
+      long rest = value / 100_000_000L;
+      int piece = (int) (value - rest * 100_000_000L);
+      value = rest;
+
+      int high = piece / 10_000;
+      int low = piece - high * 10_000;
+      int first = high / 100;
+      int third = low / 100;
+      i -= 8;
+      writePair(i, first);
+      writePair(i + 2, high - first * 100);
+      writePair(i + 4, third);
+      writePair(i + 6, low - third * 100);
+    }
+
+    int small = (int) value;
+    while (small >= 100) {
+      int rest = small / 100;
+      i -= 2;
+      writePair(i, small - rest * 100);
+      small = rest;
+    }
+
+    if (small >= 10) {
+      writePair(i - 2, small);
+    } else {
+      buf[i - 1] = (byte) ('0' + small);
+    }
+  }
+
+  /**
+   * Writes a double with the wire format of {@code BigDecimal.valueOf(d).toPlainString()}: the shortest digits that
+   * read back as the same double, never in scientific notation. The digits come from
+   * {@link Numbers#toShortestDecimal} and go straight into the buffer.
    */
   private void writeDouble(double value) {
     if (!Double.isFinite(value)) {
@@ -713,19 +802,52 @@ public final class JSONWriter {
       writeAscii("0.0");
       return;
     }
-    StringBuilder sb = doubleScratch;
-    sb.setLength(0);
-    sb.append(value);
-    int length = sb.length();
-    for (int i = 0; i < length; i++) {
-      if (sb.charAt(i) == 'E') {
-        writeAscii(BigDecimal.valueOf(value).toPlainString());
-        return;
-      }
+
+    long digits = Numbers.toShortestDecimal(value, doubleExponent);
+    int exponent = doubleExponent[0];
+    while (digits % 10 == 0) {
+      digits /= 10;
+      exponent++;
     }
-    ensure(length);
-    for (int i = 0; i < length; i++) {
-      buf[pos++] = (byte) sb.charAt(i);
+
+    int count = digitCount(digits);
+
+    // The number of digits before the decimal point. Zero or less means that many zeros follow the point.
+    int point = count + exponent;
+    ensure(count + Math.abs(point) + 4);
+    if (value < 0) {
+      buf[pos++] = '-';
+    }
+
+    if (point <= 0) {
+      buf[pos++] = '0';
+      buf[pos++] = '.';
+      for (int i = point; i < 0; i++) {
+        buf[pos++] = '0';
+      }
+      writeDigits(digits, pos, count);
+      pos += count;
+      if (count == 1 && point <= -3) {
+        // Double.toString prints [1.0E-5] here, and BigDecimal keeps that zero.
+        buf[pos++] = '0';
+      }
+    } else if (count <= point) {
+      writeDigits(digits, pos, count);
+      pos += count;
+      for (int i = count; i < point; i++) {
+        buf[pos++] = '0';
+      }
+      if (point <= 7) {
+        // Double.toString prints [100.0] below ten million and [1.0E7] above, which BigDecimal reads as whole.
+        buf[pos++] = '.';
+        buf[pos++] = '0';
+      }
+    } else {
+      // Write the digits one place to the right, then slide the whole part left to open a gap for the point.
+      writeDigits(digits, pos + 1, count);
+      System.arraycopy(buf, pos + 1, buf, pos, point);
+      buf[pos + point] = '.';
+      pos += count + 1;
     }
   }
 
@@ -816,8 +938,27 @@ public final class JSONWriter {
 
   /** Writes a key from {@link #encodeKey(String)}: one bulk copy, since the quotes, escapes and colon are in it. */
   private void writeKey(byte[] key) {
-    memberStart();
     int length = key.length;
+    if (key[0] == ',') {
+      // The key carries its own comma, and its member is never the first, so there is nothing to look up.
+      if (!pretty) {
+        ensure(length);
+        System.arraycopy(key, 0, buf, pos, length);
+        pos += length;
+        return;
+      }
+
+      ensure(1);
+      buf[pos++] = ',';
+      newlineIndent(depth);
+      ensure(length);
+      System.arraycopy(key, 1, buf, pos, length - 1);
+      pos += length - 1;
+      buf[pos++] = ' ';
+      return;
+    }
+
+    memberStart();
     ensure(length + 1);
     System.arraycopy(key, 0, buf, pos, length);
     pos += length;
@@ -841,22 +982,29 @@ public final class JSONWriter {
       writeAscii("-9223372036854775808");
       return;
     }
+
     ensure(20);
-    long v = value;
-    if (v < 0) {
+    if (value < 0) {
       buf[pos++] = '-';
-      v = -v;
+      value = -value;
     }
-    int start = pos;
-    do {
-      buf[pos++] = (byte) ('0' + (v % 10));
-      v /= 10;
-    } while (v != 0);
-    for (int i = start, j = pos - 1; i < j; i++, j--) {
-      byte t = buf[i];
-      buf[i] = buf[j];
-      buf[j] = t;
+
+    // One and two digit values are common (counts, depths, flags) and need no length or loop.
+    if (value < 10) {
+      buf[pos++] = (byte) ('0' + value);
+      return;
     }
+    if (value < 100) {
+      int pair = (int) value << 1;
+      buf[pos++] = DIGIT_PAIRS[pair];
+      buf[pos++] = DIGIT_PAIRS[pair + 1];
+      return;
+    }
+
+    // Knowing the length first lets the digits go straight to their final place.
+    int count = digitCount(value);
+    writeDigits(value, pos, count);
+    pos += count;
   }
 
   private void writePaddedYear(long year) {
@@ -871,19 +1019,28 @@ public final class JSONWriter {
     buf[pos++] = (byte) ('0' + year % 10);
   }
 
+  /** Writes a value from 0 to 99 as two digits, without checking capacity. */
+  private void writePair(int at, int value) {
+    int pair = value << 1;
+    buf[at] = DIGIT_PAIRS[pair];
+    buf[at + 1] = DIGIT_PAIRS[pair + 1];
+  }
+
+  /**
+   * Writes the rest of a string from its first character that is not plain ASCII: escapes, multi-byte characters,
+   * and the clean runs between them. Does not write the quotes.
+   *
+   * @param s     The string.
+   * @param chars The string's characters.
+   * @param i     The index of the first character to write.
+   * @param len   The length of the string.
+   */
   @SuppressWarnings("deprecation") // String.getBytes(int,int,byte[],int) truncates chars — correct for verified-ASCII runs.
-  private void writeStringValue(String s) {
-    int len = s.length();
-    // Reserve capacity per branch rather than the 6-bytes-per-char worst case upfront. An all-ASCII
-    // string is one byte per char, so reserving 6x bloated the recycled buffer — and a large payload
-    // could exceed RETAIN_LIMIT and be discarded every call, defeating the recycling. Each branch
-    // below reserves only what it writes; the clean-ASCII run reserves its whole span once before the
-    // bulk copy, so the hot path still pays one capacity check per run rather than per char.
-    ensure(1);
-    buf[pos++] = '"';
-    int i = 0;
+  private void writeStringTail(String s, char[] chars, int i, int len) {
+    // Reserve capacity per branch rather than the 6-bytes-per-char worst case upfront. Reserving 6x would bloat the
+    // recycled buffer, and a large payload could exceed RETAIN_LIMIT and be discarded every call.
     while (i < len) {
-      char c = s.charAt(i);
+      char c = chars[i];
       if (c < 0x80) {
         if (NEEDS_ESCAPE[c]) {
           ensure(6);
@@ -891,10 +1048,11 @@ public final class JSONWriter {
           i++;
           continue;
         }
-        // Clean ASCII run: getBytes bottoms out in the arraycopy intrinsic, which beats a manual loop
-        // even for short runs.
+
+        // Clean ASCII run: getBytes bottoms out in the arraycopy intrinsic, which beats a manual loop even for short
+        // runs.
         int run = i + 1;
-        while (run < len && (c = s.charAt(run)) < 0x80 && !NEEDS_ESCAPE[c]) {
+        while (run < len && (c = chars[run]) < 0x80 && !NEEDS_ESCAPE[c]) {
           run++;
         }
         ensure(run - i);
@@ -908,8 +1066,8 @@ public final class JSONWriter {
           buf[pos++] = (byte) (0x80 | (c & 0x3F));
           i++;
         } else if (Character.isHighSurrogate(c)) {
-          if (i + 1 < len && Character.isLowSurrogate(s.charAt(i + 1))) {
-            int cp = Character.toCodePoint(c, s.charAt(i + 1));
+          if (i + 1 < len && Character.isLowSurrogate(chars[i + 1])) {
+            int cp = Character.toCodePoint(c, chars[i + 1]);
             buf[pos++] = (byte) (0xF0 | (cp >> 18));
             buf[pos++] = (byte) (0x80 | ((cp >> 12) & 0x3F));
             buf[pos++] = (byte) (0x80 | ((cp >> 6) & 0x3F));
@@ -931,7 +1089,40 @@ public final class JSONWriter {
         }
       }
     }
-    ensure(1);
+  }
+
+  /**
+   * Writes a quoted string. The characters are first copied out of the string in one call, because reading them one
+   * at a time through {@code String.charAt} was most of the cost. A string of plain ASCII, the usual case, then needs
+   * one capacity check and one bulk copy.
+   */
+  @SuppressWarnings("deprecation") // String.getBytes(int,int,byte[],int) truncates chars — correct for verified-ASCII runs.
+  private void writeStringValue(String s) {
+    int len = s.length();
+    char[] chars = stringScratch;
+    if (chars.length < len) {
+      chars = stringScratch = new char[Math.max(len, chars.length << 1)];
+    }
+    s.getChars(0, len, chars, 0);
+
+    // Find how much of the string can be copied as it is.
+    int clean = 0;
+    while (clean < len) {
+      char c = chars[clean];
+      if (c >= 0x80 || NEEDS_ESCAPE[c]) {
+        break;
+      }
+      clean++;
+    }
+
+    ensure(len + 2);
+    buf[pos++] = '"';
+    s.getBytes(0, clean, buf, pos);
+    pos += clean;
+    if (clean < len) {
+      writeStringTail(s, chars, clean, len);
+      ensure(1);
+    }
     buf[pos++] = '"';
   }
 

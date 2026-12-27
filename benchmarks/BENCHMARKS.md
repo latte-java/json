@@ -17,28 +17,26 @@ The geometric mean across all scenarios, ranked by ops/sec. The percentages comp
 
 | # | Library | ops/sec | bytes/op | vs leader | vs latte |
 |--:|:--------|--:|--:|--:|--:|
-| 1 | dsl-json | 111,519 | 4,368 | 100.0 % | 164.3 % |
-| 2 | avaje-jsonb | 94,299 | 4,322 | 84.6 % | 138.9 % |
-| 3 | latte | 67,875 | 4,090 | 60.9 % | 100.0 % |
-| 4 | jackson3 | 67,327 | 9,920 | 60.4 % | 99.2 % |
-| 5 | jackson | 64,174 | 9,954 | 57.5 % | 94.5 % |
-| 6 | gson | 33,645 | 29,196 | 30.2 % | 49.6 % |
+| 1 | latte | 124,664 | 4,090 | 100.0 % | 100.0 % |
+| 2 | dsl-json | 111,661 | 4,368 | 89.6 % | 89.6 % |
+| 3 | avaje-jsonb | 94,547 | 4,322 | 75.8 % | 75.8 % |
+| 4 | jackson3 | 66,929 | 9,920 | 53.7 % | 53.7 % |
+| 5 | jackson | 63,060 | 9,954 | 50.6 % | 50.6 % |
+| 6 | gson | 33,558 | 29,223 | 26.9 % | 26.9 % |
 
 ### Deserialize (byte[] → object)
 
 | # | Library | ops/sec | bytes/op | vs leader | vs latte |
 |--:|:--------|--:|--:|--:|--:|
-| 1 | dsl-json | 76,482 | 8,948 | 100.0 % | 118.2 % |
-| 2 | avaje-jsonb | 74,706 | 8,988 | 97.7 % | 115.5 % |
-| 3 | latte | 64,686 | 14,454 | 84.6 % | 100.0 % |
-| 4 | jackson | 41,288 | 19,807 | 54.0 % | 63.8 % |
-| 5 | jackson3 | 34,618 | 23,960 | 45.3 % | 53.5 % |
-| 6 | gson | 29,804 | 41,589 | 39.0 % | 46.1 % |
+| 1 | latte | 100,917 | 7,981 | 100.0 % | 100.0 % |
+| 2 | dsl-json | 76,673 | 8,948 | 76.0 % | 76.0 % |
+| 3 | avaje-jsonb | 75,623 | 8,988 | 74.9 % | 74.9 % |
+| 4 | jackson | 41,362 | 19,807 | 41.0 % | 41.0 % |
+| 5 | jackson3 | 34,751 | 23,962 | 34.4 % | 34.4 % |
+| 6 | gson | 29,939 | 41,589 | 29.7 % | 29.7 % |
 
 Each scenario has its own table, ranked best first. **vs leader** compares with the highest throughput or lowest allocation. **vs latte** compares with latte.
 Each percentage is the row value divided by the reference value. For example, 125 % allocation means 25 % more bytes per operation.
-
-_This run’s original JSON is unavailable. The summary and the percentages are computed from the published rounded measurements._
 
 ## Serialize (object → byte[])
 
@@ -48,67 +46,67 @@ _This run’s original JSON is unavailable. The summary and the percentages are 
 
 | # | Library | ops/sec | vs leader | vs latte |
 |--:|:--------|--:|--:|--:|
-| 1 | dsl-json | 1,897,166 | 100.0 % | 167.9 % |
-| 2 | avaje-jsonb | 1,413,140 | 74.5 % | 125.1 % |
-| 3 | latte | 1,129,681 | 59.5 % | 100.0 % |
-| 4 | jackson | 1,033,468 | 54.5 % | 91.5 % |
-| 5 | jackson3 | 980,811 | 51.7 % | 86.8 % |
-| 6 | gson | 650,295 | 34.3 % | 57.6 % |
+| 1 | latte | 2,053,049 | 100.0 % | 100.0 % |
+| 2 | dsl-json | 1,903,818 | 92.7 % | 92.7 % |
+| 3 | avaje-jsonb | 1,415,310 | 68.9 % | 68.9 % |
+| 4 | jackson | 1,037,962 | 50.6 % | 50.6 % |
+| 5 | jackson3 | 983,005 | 47.9 % | 47.9 % |
+| 6 | gson | 649,009 | 31.6 % | 31.6 % |
 
 #### api (1.5 KB resource)
 
 | # | Library | ops/sec | vs leader | vs latte |
 |--:|:--------|--:|--:|--:|
-| 1 | avaje-jsonb | 291,527 | 100.0 % | 160.2 % |
-| 2 | dsl-json | 245,065 | 84.1 % | 134.6 % |
-| 3 | latte | 182,011 | 62.4 % | 100.0 % |
-| 4 | jackson3 | 155,653 | 53.4 % | 85.5 % |
-| 5 | jackson | 146,506 | 50.3 % | 80.5 % |
-| 6 | gson | 85,470 | 29.3 % | 47.0 % |
+| 1 | latte | 370,513 | 100.0 % | 100.0 % |
+| 2 | avaje-jsonb | 291,716 | 78.7 % | 78.7 % |
+| 3 | dsl-json | 245,984 | 66.4 % | 66.4 % |
+| 4 | jackson3 | 156,036 | 42.1 % | 42.1 % |
+| 5 | jackson | 146,309 | 39.5 % | 39.5 % |
+| 6 | gson | 84,586 | 22.8 % | 22.8 % |
 
 #### deep (0.8 KB, depth 14)
 
 | # | Library | ops/sec | vs leader | vs latte |
 |--:|:--------|--:|--:|--:|
-| 1 | dsl-json | 588,996 | 100.0 % | 190.8 % |
-| 2 | avaje-jsonb | 451,372 | 76.6 % | 146.2 % |
-| 3 | jackson3 | 315,814 | 53.6 % | 102.3 % |
-| 4 | latte | 308,715 | 52.4 % | 100.0 % |
-| 5 | jackson | 294,505 | 50.0 % | 95.4 % |
-| 6 | gson | 164,666 | 28.0 % | 53.3 % |
+| 1 | latte | 714,678 | 100.0 % | 100.0 % |
+| 2 | dsl-json | 587,494 | 82.2 % | 82.2 % |
+| 3 | avaje-jsonb | 453,536 | 63.5 % | 63.5 % |
+| 4 | jackson3 | 317,188 | 44.4 % | 44.4 % |
+| 5 | jackson | 289,219 | 40.5 % | 40.5 % |
+| 6 | gson | 164,054 | 23.0 % | 23.0 % |
 
 #### strings (10 KB escapes/unicode)
 
 | # | Library | ops/sec | vs leader | vs latte |
 |--:|:--------|--:|--:|--:|
-| 1 | latte | 42,039 | 100.0 % | 100.0 % |
-| 2 | avaje-jsonb | 41,916 | 99.7 % | 99.7 % |
-| 3 | jackson | 40,726 | 96.9 % | 96.9 % |
-| 4 | dsl-json | 40,710 | 96.8 % | 96.8 % |
-| 5 | jackson3 | 39,544 | 94.1 % | 94.1 % |
-| 6 | gson | 14,800 | 35.2 % | 35.2 % |
+| 1 | latte | 42,150 | 100.0 % | 100.0 % |
+| 2 | avaje-jsonb | 42,029 | 99.7 % | 99.7 % |
+| 3 | dsl-json | 40,705 | 96.6 % | 96.6 % |
+| 4 | jackson3 | 39,348 | 93.4 % | 93.4 % |
+| 5 | jackson | 37,409 | 88.8 % | 88.8 % |
+| 6 | gson | 14,805 | 35.1 % | 35.1 % |
 
 #### numbers (13 KB)
 
 | # | Library | ops/sec | vs leader | vs latte |
 |--:|:--------|--:|--:|--:|
-| 1 | dsl-json | 32,226 | 100.0 % | 191.2 % |
-| 2 | avaje-jsonb | 21,628 | 67.1 % | 128.3 % |
-| 3 | jackson3 | 19,248 | 59.7 % | 114.2 % |
-| 4 | jackson | 17,072 | 53.0 % | 101.3 % |
-| 5 | latte | 16,856 | 52.3 % | 100.0 % |
-| 6 | gson | 9,535 | 29.6 % | 56.6 % |
+| 1 | latte | 33,666 | 100.0 % | 100.0 % |
+| 2 | dsl-json | 32,259 | 95.8 % | 95.8 % |
+| 3 | avaje-jsonb | 21,677 | 64.4 % | 64.4 % |
+| 4 | jackson3 | 18,751 | 55.7 % | 55.7 % |
+| 5 | jackson | 16,983 | 50.4 % | 50.4 % |
+| 6 | gson | 9,558 | 28.4 % | 28.4 % |
 
 #### large (110 KB, 1,000 records)
 
 | # | Library | ops/sec | vs leader | vs latte |
 |--:|:--------|--:|--:|--:|
-| 1 | dsl-json | 5,354 | 100.0 % | 246.3 % |
-| 2 | avaje-jsonb | 4,171 | 77.9 % | 191.9 % |
-| 3 | jackson3 | 2,538 | 47.4 % | 116.7 % |
-| 4 | jackson | 2,253 | 42.1 % | 103.6 % |
-| 5 | latte | 2,174 | 40.6 % | 100.0 % |
-| 6 | gson | 1,123 | 21.0 % | 51.7 % |
+| 1 | dsl-json | 5,365 | 100.0 % | 110.3 % |
+| 2 | latte | 4,866 | 90.7 % | 100.0 % |
+| 3 | avaje-jsonb | 4,187 | 78.0 % | 86.1 % |
+| 4 | jackson3 | 2,504 | 46.7 % | 51.5 % |
+| 5 | jackson | 2,254 | 42.0 % | 46.3 % |
+| 6 | gson | 1,121 | 20.9 % | 23.0 % |
 
 ### Allocation (bytes/op, lower is better)
 
@@ -116,8 +114,8 @@ _This run’s original JSON is unavailable. The summary and the percentages are 
 
 | # | Library | bytes/op | vs leader | vs latte |
 |--:|:--------|--:|--:|--:|
-| 1 | dsl-json | 232 | 100.0 % | 100.0 % |
-| 2 | latte | 232 | 100.0 % | 100.0 % |
+| 1 | latte | 232 | 100.0 % | 100.0 % |
+| 2 | dsl-json | 232 | 100.0 % | 100.0 % |
 | 3 | avaje-jsonb | 288 | 124.1 % | 124.1 % |
 | 4 | jackson | 760 | 327.6 % | 327.6 % |
 | 5 | jackson3 | 760 | 327.6 % | 327.6 % |
@@ -132,14 +130,14 @@ _This run’s original JSON is unavailable. The summary and the percentages are 
 | 3 | dsl-json | 2,432 | 148.3 % | 148.3 % |
 | 4 | jackson3 | 3,048 | 185.9 % | 185.9 % |
 | 5 | jackson | 3,048 | 185.9 % | 185.9 % |
-| 6 | gson | 10,456 | 637.6 % | 637.6 % |
+| 6 | gson | 10,516 | 641.2 % | 641.2 % |
 
 #### deep (0.8 KB, depth 14)
 
 | # | Library | bytes/op | vs leader | vs latte |
 |--:|:--------|--:|--:|--:|
-| 1 | dsl-json | 848 | 100.0 % | 100.0 % |
-| 2 | latte | 848 | 100.0 % | 100.0 % |
+| 1 | latte | 848 | 100.0 % | 100.0 % |
+| 2 | dsl-json | 848 | 100.0 % | 100.0 % |
 | 3 | avaje-jsonb | 904 | 106.6 % | 106.6 % |
 | 4 | jackson3 | 1,904 | 224.5 % | 224.5 % |
 | 5 | jackson | 1,904 | 224.5 % | 224.5 % |
@@ -154,14 +152,14 @@ _This run’s original JSON is unavailable. The summary and the percentages are 
 | 3 | avaje-jsonb | 10,048 | 100.6 % | 100.6 % |
 | 4 | jackson3 | 18,801 | 188.2 % | 188.2 % |
 | 5 | jackson | 19,198 | 192.1 % | 192.1 % |
-| 6 | gson | 131,952 | 1,320.6 % | 1,320.6 % |
+| 6 | gson | 131,948 | 1,320.5 % | 1,320.5 % |
 
 #### numbers (13 KB)
 
 | # | Library | bytes/op | vs leader | vs latte |
 |--:|:--------|--:|--:|--:|
-| 1 | dsl-json | 13,176 | 100.0 % | 100.0 % |
-| 2 | latte | 13,176 | 100.0 % | 100.0 % |
+| 1 | latte | 13,176 | 100.0 % | 100.0 % |
+| 2 | dsl-json | 13,176 | 100.0 % | 100.0 % |
 | 3 | avaje-jsonb | 13,336 | 101.2 % | 101.2 % |
 | 4 | jackson | 50,949 | 386.7 % | 386.7 % |
 | 5 | jackson3 | 50,964 | 386.8 % | 386.8 % |
@@ -171,11 +169,11 @@ _This run’s original JSON is unavailable. The summary and the percentages are 
 
 | # | Library | bytes/op | vs leader | vs latte |
 |--:|:--------|--:|--:|--:|
-| 1 | latte | 110,123 | 100.0 % | 100.0 % |
-| 2 | avaje-jsonb | 110,178 | 100.0 % | 100.0 % |
-| 3 | dsl-json | 110,269 | 100.1 % | 100.1 % |
-| 4 | jackson | 225,409 | 204.7 % | 204.7 % |
-| 5 | jackson3 | 225,448 | 204.7 % | 204.7 % |
+| 1 | latte | 110,121 | 100.0 % | 100.0 % |
+| 2 | avaje-jsonb | 110,178 | 100.1 % | 100.1 % |
+| 3 | dsl-json | 110,233 | 100.1 % | 100.1 % |
+| 4 | jackson | 225,410 | 204.7 % | 204.7 % |
+| 5 | jackson3 | 225,449 | 204.7 % | 204.7 % |
 | 6 | gson | 587,805 | 533.8 % | 533.8 % |
 
 ## Deserialize (byte[] → object)
@@ -186,67 +184,67 @@ _This run’s original JSON is unavailable. The summary and the percentages are 
 
 | # | Library | ops/sec | vs leader | vs latte |
 |--:|:--------|--:|--:|--:|
-| 1 | dsl-json | 1,787,596 | 100.0 % | 102.4 % |
-| 2 | latte | 1,745,649 | 97.7 % | 100.0 % |
-| 3 | avaje-jsonb | 1,486,983 | 83.2 % | 85.2 % |
-| 4 | jackson | 795,502 | 44.5 % | 45.6 % |
-| 5 | jackson3 | 616,252 | 34.5 % | 35.3 % |
-| 6 | gson | 605,657 | 33.9 % | 34.7 % |
+| 1 | latte | 2,056,358 | 100.0 % | 100.0 % |
+| 2 | dsl-json | 1,783,548 | 86.7 % | 86.7 % |
+| 3 | avaje-jsonb | 1,489,715 | 72.4 % | 72.4 % |
+| 4 | jackson | 791,732 | 38.5 % | 38.5 % |
+| 5 | jackson3 | 621,902 | 30.2 % | 30.2 % |
+| 6 | gson | 604,711 | 29.4 % | 29.4 % |
 
 #### api (1.5 KB resource)
 
 | # | Library | ops/sec | vs leader | vs latte |
 |--:|:--------|--:|--:|--:|
-| 1 | avaje-jsonb | 237,438 | 100.0 % | 256.4 % |
-| 2 | dsl-json | 110,136 | 46.4 % | 118.9 % |
-| 3 | latte | 92,621 | 39.0 % | 100.0 % |
-| 4 | jackson | 70,647 | 29.8 % | 76.3 % |
-| 5 | gson | 64,553 | 27.2 % | 69.7 % |
-| 6 | jackson3 | 55,962 | 23.6 % | 60.4 % |
+| 1 | avaje-jsonb | 233,130 | 100.0 % | 110.5 % |
+| 2 | latte | 211,014 | 90.5 % | 100.0 % |
+| 3 | dsl-json | 112,781 | 48.4 % | 53.4 % |
+| 4 | jackson | 70,624 | 30.3 % | 33.5 % |
+| 5 | gson | 65,009 | 27.9 % | 30.8 % |
+| 6 | jackson3 | 56,468 | 24.2 % | 26.8 % |
 
 #### deep (0.8 KB, depth 14)
 
 | # | Library | ops/sec | vs leader | vs latte |
 |--:|:--------|--:|--:|--:|
-| 1 | dsl-json | 542,626 | 100.0 % | 113.4 % |
-| 2 | latte | 478,300 | 88.1 % | 100.0 % |
-| 3 | avaje-jsonb | 410,831 | 75.7 % | 85.9 % |
-| 4 | jackson | 194,880 | 35.9 % | 40.7 % |
-| 5 | gson | 163,330 | 30.1 % | 34.1 % |
-| 6 | jackson3 | 121,962 | 22.5 % | 25.5 % |
+| 1 | latte | 593,193 | 100.0 % | 100.0 % |
+| 2 | dsl-json | 541,661 | 91.3 % | 91.3 % |
+| 3 | avaje-jsonb | 412,132 | 69.5 % | 69.5 % |
+| 4 | jackson | 192,632 | 32.5 % | 32.5 % |
+| 5 | gson | 163,591 | 27.6 % | 27.6 % |
+| 6 | jackson3 | 122,490 | 20.6 % | 20.6 % |
 
 #### strings (10 KB escapes/unicode)
 
 | # | Library | ops/sec | vs leader | vs latte |
 |--:|:--------|--:|--:|--:|
-| 1 | jackson | 51,276 | 100.0 % | 115.5 % |
-| 2 | jackson3 | 50,210 | 97.9 % | 113.1 % |
-| 3 | latte | 44,394 | 86.6 % | 100.0 % |
-| 4 | dsl-json | 36,788 | 71.7 % | 82.9 % |
-| 5 | avaje-jsonb | 36,588 | 71.4 % | 82.4 % |
-| 6 | gson | 19,881 | 38.8 % | 44.8 % |
+| 1 | latte | 59,652 | 100.0 % | 100.0 % |
+| 2 | jackson | 51,341 | 86.1 % | 86.1 % |
+| 3 | jackson3 | 50,270 | 84.3 % | 84.3 % |
+| 4 | avaje-jsonb | 36,688 | 61.5 % | 61.5 % |
+| 5 | dsl-json | 36,511 | 61.2 % | 61.2 % |
+| 6 | gson | 20,165 | 33.8 % | 33.8 % |
 
 #### numbers (13 KB)
 
 | # | Library | ops/sec | vs leader | vs latte |
 |--:|:--------|--:|--:|--:|
-| 1 | dsl-json | 15,166 | 100.0 % | 144.6 % |
-| 2 | avaje-jsonb | 12,502 | 82.4 % | 119.2 % |
-| 3 | latte | 10,486 | 69.1 % | 100.0 % |
-| 4 | jackson3 | 7,689 | 50.7 % | 73.3 % |
-| 5 | jackson | 6,588 | 43.4 % | 62.8 % |
-| 6 | gson | 5,155 | 34.0 % | 49.2 % |
+| 1 | latte | 24,004 | 100.0 % | 100.0 % |
+| 2 | dsl-json | 15,203 | 63.3 % | 63.3 % |
+| 3 | avaje-jsonb | 12,516 | 52.1 % | 52.1 % |
+| 4 | jackson3 | 7,645 | 31.8 % | 31.8 % |
+| 5 | jackson | 6,662 | 27.8 % | 27.8 % |
+| 6 | gson | 5,203 | 21.7 % | 21.7 % |
 
 #### large (110 KB, 1,000 records)
 
 | # | Library | ops/sec | vs leader | vs latte |
 |--:|:--------|--:|--:|--:|
-| 1 | dsl-json | 3,358 | 100.0 % | 165.0 % |
-| 2 | avaje-jsonb | 2,620 | 78.0 % | 128.7 % |
-| 3 | latte | 2,035 | 60.6 % | 100.0 % |
-| 4 | jackson | 1,339 | 39.9 % | 65.8 % |
-| 5 | gson | 1,071 | 31.9 % | 52.6 % |
-| 6 | jackson3 | 1,060 | 31.6 % | 52.1 % |
+| 1 | dsl-json | 3,359 | 100.0 % | 117.2 % |
+| 2 | latte | 2,866 | 85.3 % | 100.0 % |
+| 3 | avaje-jsonb | 2,846 | 84.7 % | 99.3 % |
+| 4 | jackson | 1,359 | 40.5 % | 47.4 % |
+| 5 | gson | 1,067 | 31.8 % | 37.2 % |
+| 6 | jackson3 | 1,065 | 31.7 % | 37.2 % |
 
 ### Allocation (bytes/op, lower is better)
 
@@ -254,91 +252,87 @@ _This run’s original JSON is unavailable. The summary and the percentages are 
 
 | # | Library | bytes/op | vs leader | vs latte |
 |--:|:--------|--:|--:|--:|
-| 1 | dsl-json | 528 | 100.0 % | 76.7 % |
-| 2 | avaje-jsonb | 576 | 109.1 % | 83.7 % |
-| 3 | latte | 688 | 130.3 % | 100.0 % |
-| 4 | jackson | 1,480 | 280.3 % | 215.1 % |
-| 5 | jackson3 | 1,752 | 331.8 % | 254.7 % |
-| 6 | gson | 3,920 | 742.4 % | 569.8 % |
+| 1 | dsl-json | 528 | 100.0 % | 75.0 % |
+| 2 | avaje-jsonb | 576 | 109.1 % | 81.8 % |
+| 3 | latte | 704 | 133.3 % | 100.0 % |
+| 4 | jackson | 1,480 | 280.3 % | 210.2 % |
+| 5 | jackson3 | 1,752 | 331.8 % | 248.9 % |
+| 6 | gson | 3,920 | 742.4 % | 556.8 % |
 
 #### api (1.5 KB resource)
 
 | # | Library | bytes/op | vs leader | vs latte |
 |--:|:--------|--:|--:|--:|
-| 1 | avaje-jsonb | 2,680 | 100.0 % | 22.3 % |
-| 2 | dsl-json | 10,160 | 379.1 % | 84.4 % |
-| 3 | latte | 12,040 | 449.3 % | 100.0 % |
-| 4 | jackson | 12,824 | 478.5 % | 106.5 % |
-| 5 | jackson3 | 15,352 | 572.8 % | 127.5 % |
-| 6 | gson | 19,088 | 712.2 % | 158.5 % |
+| 1 | avaje-jsonb | 2,680 | 100.0 % | 87.7 % |
+| 2 | latte | 3,056 | 114.0 % | 100.0 % |
+| 3 | dsl-json | 10,160 | 379.1 % | 332.5 % |
+| 4 | jackson | 12,824 | 478.5 % | 419.6 % |
+| 5 | jackson3 | 15,352 | 572.8 % | 502.4 % |
+| 6 | gson | 19,088 | 712.2 % | 624.6 % |
 
 #### deep (0.8 KB, depth 14)
 
 | # | Library | bytes/op | vs leader | vs latte |
 |--:|:--------|--:|--:|--:|
-| 1 | dsl-json | 1,344 | 100.0 % | 77.1 % |
-| 2 | avaje-jsonb | 1,368 | 101.8 % | 78.4 % |
-| 3 | latte | 1,744 | 129.8 % | 100.0 % |
-| 4 | jackson | 4,128 | 307.1 % | 236.7 % |
-| 5 | jackson3 | 7,208 | 536.3 % | 413.3 % |
-| 6 | gson | 7,312 | 544.0 % | 419.3 % |
+| 1 | dsl-json | 1,344 | 100.0 % | 76.4 % |
+| 2 | avaje-jsonb | 1,368 | 101.8 % | 77.7 % |
+| 3 | latte | 1,760 | 131.0 % | 100.0 % |
+| 4 | jackson | 4,128 | 307.1 % | 234.5 % |
+| 5 | jackson3 | 7,208 | 536.3 % | 409.5 % |
+| 6 | gson | 7,312 | 544.0 % | 415.5 % |
 
 #### strings (10 KB escapes/unicode)
 
 | # | Library | bytes/op | vs leader | vs latte |
 |--:|:--------|--:|--:|--:|
-| 1 | avaje-jsonb | 21,280 | 100.0 % | 99.6 % |
-| 2 | latte | 21,376 | 100.5 % | 100.0 % |
-| 3 | dsl-json | 21,608 | 101.5 % | 101.1 % |
-| 4 | jackson | 22,120 | 103.9 % | 103.5 % |
-| 5 | jackson3 | 22,392 | 105.2 % | 104.8 % |
-| 6 | gson | 82,872 | 389.4 % | 387.7 % |
+| 1 | avaje-jsonb | 21,280 | 100.0 % | 99.5 % |
+| 2 | latte | 21,392 | 100.5 % | 100.0 % |
+| 3 | dsl-json | 21,608 | 101.5 % | 101.0 % |
+| 4 | jackson | 22,120 | 103.9 % | 103.4 % |
+| 5 | jackson3 | 22,392 | 105.2 % | 104.7 % |
+| 6 | gson | 82,872 | 389.4 % | 387.4 % |
 
 #### numbers (13 KB)
 
 | # | Library | bytes/op | vs leader | vs latte |
 |--:|:--------|--:|--:|--:|
-| 1 | dsl-json | 14,848 | 100.0 % | 17.3 % |
-| 2 | avaje-jsonb | 52,761 | 355.3 % | 61.4 % |
-| 3 | jackson3 | 73,479 | 494.9 % | 85.6 % |
-| 4 | latte | 85,889 | 578.5 % | 100.0 % |
-| 5 | jackson | 98,761 | 665.1 % | 115.0 % |
-| 6 | gson | 147,721 | 994.9 % | 172.0 % |
+| 1 | latte | 14,344 | 100.0 % | 100.0 % |
+| 2 | dsl-json | 14,848 | 103.5 % | 103.5 % |
+| 3 | avaje-jsonb | 52,761 | 367.8 % | 367.8 % |
+| 4 | jackson3 | 73,511 | 512.5 % | 512.5 % |
+| 5 | jackson | 98,761 | 688.5 % | 688.5 % |
+| 6 | gson | 147,721 | 1,029.8 % | 1,029.8 % |
 
 #### large (110 KB, 1,000 records)
 
 | # | Library | bytes/op | vs leader | vs latte |
 |--:|:--------|--:|--:|--:|
-| 1 | dsl-json | 221,850 | 100.0 % | 64.5 % |
-| 2 | avaje-jsonb | 222,323 | 100.2 % | 64.7 % |
-| 3 | latte | 343,867 | 155.0 % | 100.0 % |
-| 4 | jackson | 352,791 | 159.0 % | 102.6 % |
-| 5 | jackson3 | 593,147 | 267.4 % | 172.5 % |
-| 6 | gson | 772,562 | 348.2 % | 224.7 % |
+| 1 | dsl-json | 221,850 | 100.0 % | 99.7 % |
+| 2 | avaje-jsonb | 222,322 | 100.2 % | 99.9 % |
+| 3 | latte | 222,466 | 100.3 % | 100.0 % |
+| 4 | jackson | 352,793 | 159.0 % | 158.6 % |
+| 5 | jackson3 | 593,146 | 267.4 % | 266.6 % |
+| 6 | gson | 772,563 | 348.2 % | 347.3 % |
 
 ## Run conditions
 
 | Setting | Value |
 |:--|:--|
-| Date | 2026-12-23T19:21:51Z |
+| Date | 2026-12-27T18:53:09Z |
 | Machine | c6g.metal, Neoverse-N1, 64 cores, 125 GB RAM |
 | OS | Ubuntu 24.04.5 LTS (aarch64) |
 | Java | openjdk version "25.0.5.1" 2026-11-17 LTS |
 | Versions | latte 0.5.3, jackson 2.23.1, jackson3 3.3.1, gson 2.15.0, dsl-json 2.1.0, avaje-jsonb 3.17, JMH 1.37 |
 | Settings | JMH `-prof gc` on top of the defaults in the benchmark classes |
-| Cooldown | off |
-| Commit | 24dad8f |
+| Cooldown | 60 s pause before each library |
+| Commit | 14c6f6d |
 
 ### Benchmark command
 
-The original command was not recorded. This example uses the available run settings.
-
 ```bash
 cd benchmarks
-./run-benchmarks.sh
+./run-benchmarks.sh --label ec2-c6g-metal --cooldown --trials 3
 ./update-benchmarks.sh
 ```
-
-This run had no cooldown, so run order may have affected the results. Add `--cooldown` when you rerun it.
 
 <!-- BENCHMARKS:END -->

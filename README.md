@@ -236,39 +236,35 @@ Benchmarked with JMH against Jackson 2 and 3, Gson, DSL-JSON and avaje-jsonb, se
 
 | # | Library | ops/sec | bytes/op | vs leader | vs latte |
 |--:|:--------|--:|--:|--:|--:|
-| 1 | dsl-json | 111,519 | 4,368 | 100.0 % | 164.3 % |
-| 2 | avaje-jsonb | 94,299 | 4,322 | 84.6 % | 138.9 % |
-| 3 | latte | 67,875 | 4,090 | 60.9 % | 100.0 % |
-| 4 | jackson3 | 67,327 | 9,920 | 60.4 % | 99.2 % |
-| 5 | jackson | 64,174 | 9,954 | 57.5 % | 94.5 % |
-| 6 | gson | 33,645 | 29,196 | 30.2 % | 49.6 % |
+| 1 | latte | 124,664 | 4,090 | 100.0 % | 100.0 % |
+| 2 | dsl-json | 111,661 | 4,368 | 89.6 % | 89.6 % |
+| 3 | avaje-jsonb | 94,547 | 4,322 | 75.8 % | 75.8 % |
+| 4 | jackson3 | 66,929 | 9,920 | 53.7 % | 53.7 % |
+| 5 | jackson | 63,060 | 9,954 | 50.6 % | 50.6 % |
+| 6 | gson | 33,558 | 29,223 | 26.9 % | 26.9 % |
 
 ### Deserialize (byte[] → object)
 
 | # | Library | ops/sec | bytes/op | vs leader | vs latte |
 |--:|:--------|--:|--:|--:|--:|
-| 1 | dsl-json | 76,482 | 8,948 | 100.0 % | 118.2 % |
-| 2 | avaje-jsonb | 74,706 | 8,988 | 97.7 % | 115.5 % |
-| 3 | latte | 64,686 | 14,454 | 84.6 % | 100.0 % |
-| 4 | jackson | 41,288 | 19,807 | 54.0 % | 63.8 % |
-| 5 | jackson3 | 34,618 | 23,960 | 45.3 % | 53.5 % |
-| 6 | gson | 29,804 | 41,589 | 39.0 % | 46.1 % |
+| 1 | latte | 100,917 | 7,981 | 100.0 % | 100.0 % |
+| 2 | dsl-json | 76,673 | 8,948 | 76.0 % | 76.0 % |
+| 3 | avaje-jsonb | 75,623 | 8,988 | 74.9 % | 74.9 % |
+| 4 | jackson | 41,362 | 19,807 | 41.0 % | 41.0 % |
+| 5 | jackson3 | 34,751 | 23,962 | 34.4 % | 34.4 % |
+| 6 | gson | 29,939 | 41,589 | 29.7 % | 29.7 % |
 
-_Benchmark performed 2026-12-23 on c6g.metal, Neoverse-N1, 64 cores, 125 GB RAM._
+_Benchmark performed 2026-12-27 on c6g.metal, Neoverse-N1, 64 cores, 125 GB RAM._
 _OS: Ubuntu 24.04.5 LTS (aarch64)._
 _Java: openjdk version "25.0.5.1" 2026-11-17 LTS._
 _Versions: latte 0.5.3, jackson 2.23.1, jackson3 3.3.1, gson 2.15.0, dsl-json 2.1.0, avaje-jsonb 3.17, JMH 1.37._
-_Cooldown: off._
-
-The original command was not recorded. This example uses the available run settings.
+_Cooldown: 60 s pause before each library._
 
 ```bash
 cd benchmarks
-./run-benchmarks.sh
+./run-benchmarks.sh --label ec2-c6g-metal --cooldown --trials 3
 ./update-benchmarks.sh
 ```
-
-This run had no cooldown, so run order may have affected the results. Add `--cooldown` when you rerun it.
 
 <!-- README:PERFORMANCE:END -->
 

@@ -230,4 +230,102 @@ public class JSONParserScalarsTest {
     new JSONParser().parse(bytes, r);
     assertEquals(r.map.get("s"), "héllo");
   }
+
+  @DataProvider
+  public Object[][] multiByteCharacters() {
+    return new Object[][]{
+        {"é"},
+        {"性"},
+        {"🚀"}
+    };
+  }
+
+  @Test(dataProvider = "multiByteCharacters")
+  public void multiByteCharacterAtAnyPositionOfAStringIsDecoded(String character) {
+    // Use case: A multi-byte character anywhere in an ASCII string, alone or repeated, leaves every character of
+    // the value in place.
+    String ascii = "abcdefghijklmnopqrstuvwxyz";
+    for (int length = 0; length <= ascii.length(); length++) {
+      for (int at = 0; at <= length; at++) {
+        String once = ascii.substring(0, at) + character + ascii.substring(at, length);
+        assertEquals(parseStringValue(once.getBytes(StandardCharsets.UTF_8)), once);
+
+        String twice = character + once;
+        assertEquals(parseStringValue(twice.getBytes(StandardCharsets.UTF_8)), twice);
+      }
+    }
+  }
+
+  @Test
+  public void malformedByteAtAnyPositionOfAStringIsReplaced() {
+    // Use case: A byte that is not valid UTF-8 anywhere in a string is replaced the way the JDK decoder replaces
+    // it, and the characters around it are kept.
+    byte[] ascii = "abcdefghijklmnopqrstuvwxyz".getBytes(StandardCharsets.UTF_8);
+    for (int length = 0; length <= ascii.length; length++) {
+      for (int at = 0; at <= length; at++) {
+        byte[] value = new byte[length + 1];
+        System.arraycopy(ascii, 0, value, 0, at);
+        value[at] = (byte) 0xFF;
+        System.arraycopy(ascii, at, value, at + 1, length - at);
+
+        assertEquals(parseStringValue(value), new String(value, StandardCharsets.UTF_8));
+      }
+    }
+  }
+
+  @Test(dataProvider = "multiByteCharacters")
+  public void escapeAtAnyPositionOfAStringIsDecoded(String character) {
+    // Use case: An escape anywhere in a string is decoded with the text around it kept, whether the rest of the
+    // value is ASCII or holds a multi-byte character.
+    String ascii = "abcdefghijklmnopqrstuvwxyz";
+    for (int length = 0; length <= ascii.length(); length++) {
+      for (int at = 0; at <= length; at++) {
+        String head = ascii.substring(0, at);
+        String tail = ascii.substring(at, length);
+
+        // An ASCII value with one escape.
+        byte[] plain = (head + "\\n" + tail).getBytes(StandardCharsets.UTF_8);
+        assertEquals(parseStringValue(plain), head + "\n" + tail);
+
+        // The same value with a second escape and a multi-byte character after it.
+        byte[] mixed = (head + "\\n" + tail + "\\t" + character).getBytes(StandardCharsets.UTF_8);
+        assertEquals(parseStringValue(mixed), head + "\n" + tail + "\t" + character);
+      }
+    }
+  }
+
+  @Test
+  public void controlCharacterAtAnyPositionAfterAnEscapeIsRejected() {
+    // Use case: A raw control character anywhere after an escape fails the parse at that character.
+    String ascii = "abcdefghijklmnopqrstuvwxyz";
+    for (int at = 0; at <= ascii.length(); at++) {
+      String value = "\\n" + ascii.substring(0, at) + "\u0001" + ascii.substring(at);
+      var e = expectThrows(JSONProcessingException.class, () -> parseStringValue(value.getBytes(StandardCharsets.UTF_8)));
+      assertEquals(e.getMessage(), "Unescaped control character [U+0001] in string at path [$.k] position [" + (8 + at) + "]");
+    }
+  }
+
+  @Test
+  public void stringWithAnEscapeAndNoClosingQuoteIsRejected() {
+    // Use case: A string that has an escape and runs to the end of the input fails as unterminated, at any length.
+    String ascii = "abcdefghijklmnopqrstuvwxyz";
+    for (int length = 0; length <= ascii.length(); length++) {
+      byte[] json = ("{\"k\":\"\\n" + ascii.substring(0, length)).getBytes(StandardCharsets.UTF_8);
+      var e = expectThrows(JSONProcessingException.class, () -> new JSONParser().parse(json, new RecorderObserver()));
+      assertEquals(e.getMessage(), "Unterminated string at path [$.k] position [" + json.length + "]");
+    }
+  }
+
+  /** Parses an object whose one member is a string with the given bytes between its quotes, and returns it. */
+  private static String parseStringValue(byte[] value) {
+    byte[] json = new byte[value.length + 8];
+    System.arraycopy("{\"k\":\"".getBytes(StandardCharsets.UTF_8), 0, json, 0, 6);
+    System.arraycopy(value, 0, json, 6, value.length);
+    json[json.length - 2] = '"';
+    json[json.length - 1] = '}';
+
+    var r = new RecorderObserver();
+    new JSONParser().parse(json, r);
+    return (String) r.map.get("k");
+  }
 }

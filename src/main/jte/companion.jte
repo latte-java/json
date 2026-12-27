@@ -52,7 +52,7 @@ public final class ${view.companionName()} implements JSONObserver<${view.simple
 @endfor
 @for(Component c : view.typedComponents())
 @if(c.serialize())
-  private static final byte[] WRITE_KEY_${c.name()} = JSONWriter.encodeKey("${c.wireKey()}");
+  private static final byte[] WRITE_KEY_${c.name()} = JSONWriter.encodeKey("${c.wireKey()}", ${view.keyFollows(c)});
 @endif
 @endfor
 @if(!view.discriminatorKey().isEmpty())

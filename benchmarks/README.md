@@ -90,6 +90,8 @@ Options:
                        On Linux it pauses 60s before each one instead.
                        Strongly recommended for any run you compare or publish.
   --cooldown-pause <s> Seconds --cooldown pauses on Linux (default: 60)
+  --trials <n>         Run the whole suite n times, one library after another each time, and report
+                       the trial with the median ops/sec for each benchmark (default: 1)
   --update             Run update-benchmarks.sh on the results when the run completes
   --profile <name>     Add a JMH profiler (repeatable): stack, safepoints, async-profiler, ...
                        gc always runs, since allocation is part of every result.
@@ -112,8 +114,7 @@ Run `java -cp 'build/dist/lib/*' org.openjdk.jmh.Main -lprof` for the profilers 
 
 ## Results
 
-Each run writes `results/YYYY-MM-DDTHH-MM-SSZ[-label].json` and copies it to `results/latest.json`. Only
-`latest.json` is committed, so the published report can be regenerated from it.
+Each run writes `results/YYYY-MM-DDTHH-MM-SSZ[-label].json`. Results files are not committed.
 
 ```json
 {
@@ -138,7 +139,7 @@ Each run writes `results/YYYY-MM-DDTHH-MM-SSZ[-label].json` and copies it to `re
 markers.
 
 ```bash
-./update-benchmarks.sh [results-file]   # default: results/latest.json
+./update-benchmarks.sh <results-file>
 ```
 
 The summary has a table per direction with the geometric mean across scenarios, ranked by ops/sec. Give each scenario its own detailed table, with libraries ranked best first.
@@ -152,11 +153,10 @@ change all three together. A run from before the command was recorded shows a su
 Run `bash test-update-benchmarks.sh` after changing the generator.
 
 After `./ec2/bench.sh all` or `./ec2/bench.sh fetch`, use the publish command printed for the selected full run.
-The generator copies the original timestamped file to `results/latest.json`. From the repository root, stage
-the source and both reports together and commit them on the same branch.
+From the repository root, stage both reports together and commit them on the same branch.
 
 ```bash
-git add README.md benchmarks/BENCHMARKS.md benchmarks/results/latest.json
+git add README.md benchmarks/BENCHMARKS.md
 ```
 
 ## Workflow for a performance change
@@ -167,8 +167,7 @@ git add README.md benchmarks/BENCHMARKS.md benchmarks/results/latest.json
 4. Compare: `./compare-results.sh results/<...>-before.json results/<...>-after.json`. Rows that moved by 5 %
    or more are flagged (`--threshold` changes that) and the script exits 1 if any got worse.
 5. When the change ships, publish with `./update-benchmarks.sh results/<...>-after.json` and commit
-   `results/latest.json`, `BENCHMARKS.md` and
-   `README.md`.
+   `BENCHMARKS.md` and `README.md`.
 
 On fanless laptops heat builds up over a long run and later benchmarks run slower. Narrow both runs to the
 same `--scenarios`, or alternate short runs of each side, before trusting a few-percent difference.
@@ -245,4 +244,4 @@ don't need it are ones that give each library a brand new instance.
 - `ec2/` holds the OpenTofu definition and scripts that run the suite on an EC2 instance.
 - `run-conditions.jq` renders the run conditions and command for both reports.
 - `thermal/cpu-temp.swift` reads the CPU die temperature for `--cooldown`.
-- `results/` holds results files; only `latest.json` is committed.
+- `results/` holds results files, which are not committed.

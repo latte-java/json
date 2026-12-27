@@ -1,5 +1,2 @@
 .worktrees
 build
-benchmarks/results/*
-!benchmarks/results/.gitkeep
-!benchmarks/results/latest.json

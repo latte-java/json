@@ -17,6 +17,7 @@ import module java.base;
 public final class JSONPlanArrayObserver<C> implements JSONArrayObserver<C> {
   private final Collection<Object> acc;
   private final JSONPlan.Node<?> child;
+  private JSONObserver<?> reusable;
 
   private JSONPlanArrayObserver(Collection<Object> acc, JSONPlan.Node<?> child) {
     this.acc = acc;
@@ -49,7 +50,7 @@ public final class JSONPlanArrayObserver<C> implements JSONArrayObserver<C> {
   public JSONObjectHandler beginObject() {
     return switch (child) {
       case JSONPlan.MapNode<?, ?> n -> new JSONPlanMapObserver<>(n);
-      case JSONPlan.ObjectLeaf<?> n -> n.observer().get();
+      case JSONPlan.ObjectLeaf<?> n -> elementObserver(n);
       default -> throw unexpected("object");
     };
   }
@@ -113,6 +114,22 @@ public final class JSONPlanArrayObserver<C> implements JSONArrayObserver<C> {
       return;
     }
     throw unexpected("string");
+  }
+
+  /**
+   * Returns the observer for the next object element. The observer of the element before it is used again when it
+   * can be reset, which saves an allocation per element. The elements are read one after another, and an observer
+   * holds nothing of an element once it has finished.
+   */
+  private JSONObjectHandler elementObserver(JSONPlan.ObjectLeaf<?> leaf) {
+    JSONObserver<?> previous = reusable;
+    if (previous != null && previous.reset()) {
+      return previous;
+    }
+
+    JSONObjectHandler handler = leaf.observer().get();
+    reusable = handler instanceof JSONObserver<?> observer ? observer : null;
+    return handler;
   }
 
   private JSONProcessingException unexpected(String kind) {

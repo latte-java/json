@@ -14,8 +14,6 @@ mkdir "$work/benchmarks"
 cp update-benchmarks.sh run-conditions.jq BENCHMARKS.md "$work/benchmarks/"
 cp ../README.md "$work/"
 cd "$work/benchmarks"
-mkdir results
-echo "{}" > results/latest.json
 cat > run.json <<'JSON'
 {
   "timestamp":"2026-12-23T00:00:00Z",
@@ -40,9 +38,10 @@ grep -Fx '| 1 | jackson | 50 | 100.0 % | — |' BENCHMARKS.md
 grep -Fx '| 1 | jackson | 0 | — | — |' BENCHMARKS.md
 grep -Fx '| 1 | latte | 80 | 40 | 100.0 % | 100.0 % |' ../README.md
 grep -Fx '| 2 | jackson | 71 | 60 | 88.4 % | 88.4 % |' ../README.md
-cmp run.json results/latest.json
-./update-benchmarks.sh
-cmp run.json results/latest.json
+
+# A results file is required, and publishing leaves no copy of it behind.
+if ./update-benchmarks.sh; then exit 1; fi
+if [[ -e results ]]; then exit 1; fi
 
 # Old results must distinguish a suggested command from a recorded invocation.
 grep -Fx '| Setting | Value |' BENCHMARKS.md
