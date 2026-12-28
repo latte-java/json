@@ -322,7 +322,7 @@ Each percentage is the row value divided by the reference value. For example, 12
 | Machine | c6g.metal, Neoverse-N1, 64 cores, 125 GB RAM |
 | OS | Ubuntu 24.04.5 LTS (aarch64) |
 | Java | openjdk version "25.0.5.1" 2026-11-17 LTS |
-| Versions | latte 0.5.3, jackson 2.23.1, jackson3 3.3.1, gson 2.15.0, dsl-json 2.1.0, avaje-jsonb 3.17, JMH 1.37 |
+| Versions | latte 0.5.4, jackson 2.23.1, jackson3 3.3.1, gson 2.15.0, dsl-json 2.1.0, avaje-jsonb 3.17, JMH 1.37 |
 | Settings | JMH `-prof gc` on top of the defaults in the benchmark classes |
 | Cooldown | 60 s pause before each library |
 | Commit | 14c6f6d |

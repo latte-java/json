@@ -16,7 +16,7 @@ Add the dependency in `project.latte`:
 ```groovy
 dependencies {
   group(name: "compile-processors") {
-    dependency(id: "org.lattejava:json:0.5.2")
+    dependency(id: "org.lattejava:json:0.5.4")
   }
 }
 ```
@@ -257,7 +257,7 @@ Benchmarked with JMH against Jackson 2 and 3, Gson, DSL-JSON and avaje-jsonb, se
 _Benchmark performed 2026-12-27 on c6g.metal, Neoverse-N1, 64 cores, 125 GB RAM._
 _OS: Ubuntu 24.04.5 LTS (aarch64)._
 _Java: openjdk version "25.0.5.1" 2026-11-17 LTS._
-_Versions: latte 0.5.3, jackson 2.23.1, jackson3 3.3.1, gson 2.15.0, dsl-json 2.1.0, avaje-jsonb 3.17, JMH 1.37._
+_Versions: latte 0.5.4, jackson 2.23.1, jackson3 3.3.1, gson 2.15.0, dsl-json 2.1.0, avaje-jsonb 3.17, JMH 1.37._
 _Cooldown: 60 s pause before each library._
 
 ```bash
