@@ -3,7 +3,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>org.lattejava</groupId>
   <artifactId>json</artifactId>
-  <version>0.5.3</version>
+  <version>0.5.4</version>
   <name>http</name>
   <description>Latte's compile-time, high performance, dependency-less JSON library</description>
   <url>https://lattejava.org/json/</url>
